@@ -17,7 +17,9 @@ tmQMg_gibbs_energy_correction/
 │   └── 03_train_egnn_baseline_richdec_bs96.py  # baseline（PFP記述子なし）学習
 └── models/
     ├── best_pfp_model.pth       # PFP記述子あり 学習済みモデル（epoch 500, Test MAE: 0.000701 Hartree）
-    └── best_baseline_model.pth  # baseline 学習済みモデル（epoch 500, Test MAE: 0.001014 Hartree）
+    ├── best_baseline_model.pth  # baseline 学習済みモデル（epoch 500, Test MAE: 0.001014 Hartree）
+    ├── uNatQ_gibbs_energy_correction.pt          # 参考: 元tmQMgデータセット論文のu-NatQGグラフ表現によるGilmer-MPNNモデル
+    └── dNatQ_gibbs_energy_correction.pt          # 参考: 同d-NatQGグラフ表現によるGilmer-MPNNモデル
 ```
 
 元データ・PFP記述子・学習済みグラフはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
