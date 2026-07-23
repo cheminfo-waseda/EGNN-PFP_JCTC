@@ -11,10 +11,14 @@ richdec構成（node_dec → pooling → graph_dec の2段デコーダ）、batc
 
 ```
 tmQMg_heat_capacity/
-└── scripts/
-    ├── 01_make_graph.py                       # グラフ構築（baseline用/pfp用）
-    ├── 02_train_egnn_pfp_richdec_bs96.py       # PFP記述子あり学習
-    └── 03_train_egnn_baseline_richdec_bs96.py  # baseline（PFP記述子なし）学習
+├── scripts/
+│   ├── 01_make_graph.py                       # グラフ構築（baseline用/pfp用）
+│   ├── 02_train_egnn_pfp_richdec_bs96.py       # PFP記述子あり学習
+│   └── 03_train_egnn_baseline_richdec_bs96.py  # baseline（PFP記述子なし）学習
+└── models/
+    ├── best_pfp_model.pth       # PFP記述子あり 学習済みモデル（epoch 500, Test MAE: 0.1879 cal/mol/K）
+    └── best_baseline_model.pth  # baseline 学習済みモデル（epoch 500, Test MAE: 0.4178 cal/mol/K）
 ```
 
-元データ・PFP記述子・学習済みグラフ/チェックポイントはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
+元データ・PFP記述子・学習済みグラフはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
+学習済みモデル（`models/`）は評価・推論の再現用に格納しています。

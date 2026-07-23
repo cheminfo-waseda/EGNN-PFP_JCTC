@@ -21,7 +21,15 @@ EGNN×PFPによる物性予測を行います（JCTC投稿版: 旧tmQMから8物
 ```
 tmQMg_xxx/
 ├── README.md
-└── scripts/    # グラフ構築・baseline学習・PFP学習スクリプト（richdec構成, batch_size=96）
+├── scripts/    # グラフ構築・baseline学習・PFP学習スクリプト（richdec構成, batch_size=96）
+└── models/     # 学習済みモデル（best_pfp_model.pth / best_baseline_model.pth）
 ```
 
-元データ・PFP記述子・学習済みグラフ/チェックポイントはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
+元データ・PFP記述子・学習済みグラフはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
+学習済みモデル本体（`models/`）は評価・推論の再現用に格納しています。
+
+## 結果（Baseline vs PFP, y-yプロット）
+
+[`results/grid_8props_2x4_richdec_bs96.png`](./results/grid_8props_2x4_richdec_bs96.png)
+
+8物性すべてでEGNN-PFPがEGNN(baseline)を上回る（詳細はtmQMg_xxx各READMEのTest MAEを参照）。
