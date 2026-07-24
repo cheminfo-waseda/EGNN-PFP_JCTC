@@ -33,3 +33,11 @@ tmQMg_xxx/
 [`results/grid_8props_2x4_richdec_bs96.png`](./results/grid_8props_2x4_richdec_bs96.png)
 
 8物性すべてでEGNN-PFPがEGNN(baseline)を上回る（詳細はtmQMg_xxx各READMEのTest MAEを参照）。
+
+## 外部参照モデル(u-NatQ/d-NatQ)との比較
+
+[`results/natq_comparison_20260724.md`](./results/natq_comparison_20260724.md)
+
+元tmQMgデータセット論文自身のGilmer-MPNN参照実装(u-NatQ/d-NatQ)と、同一test set(n=7220)で比較。
+EGNN-PFPが8物性中6物性(HOMO-LUMO gap, Dipole, Polarisability, Entropy, Heat capacity, Gibbs補正)で最良、
+u-NatQがHOMO/LUMOの2物性で最良。
