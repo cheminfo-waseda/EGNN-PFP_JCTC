@@ -18,8 +18,8 @@ tmQMg_homo_lumo_gap/
 └── models/
     ├── best_pfp_model.pth       # PFP記述子あり 学習済みモデル（epoch 500, Test MAE: 0.004345 Hartree）
     ├── best_baseline_model.pth  # baseline 学習済みモデル（epoch 500, Test MAE: 0.009887 Hartree）
-    ├── uNatQ_tzvp_homo_lumo_gap.pt          # 参考: 元tmQMgデータセット論文のu-NatQGグラフ表現によるGilmer-MPNNモデル
-    └── dNatQ_tzvp_homo_lumo_gap.pt          # 参考: 同d-NatQGグラフ表現によるGilmer-MPNNモデル
+    ├── uNatQ_tzvp_homo_lumo_gap.pt          # 参考: 元tmQMg論文のGilmer-MPNN(u-NatQG)を同一splitで再学習
+    └── dNatQ_tzvp_homo_lumo_gap.pt          # 参考: 同(d-NatQG)を同一splitで再学習
 ```
 
 元データ・PFP記述子・学習済みグラフはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。

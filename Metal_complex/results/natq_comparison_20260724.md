@@ -2,10 +2,13 @@
 
 対象: tmQMgデータセット、8物性。全手法を同一のtest set (n=7220) で評価した結果。
 
-u-NatQ / d-NatQ は元の tmQMg データセット論文自身の Gilmer-MPNN 参照実装・学習済みモデル。
-元の評価パイプラインは非連結グラフ(対イオン等を含む分子)を評価対象から除外する仕様だったため、
-本比較では EGNN / EGNN-PFP と条件を揃えるべく、その除外を行わず同一の72,196件(train 57,756 /
-val 7,220 / test 7,220)で再評価している(モデルの再学習は行っていない)。
+u-NatQ / d-NatQ は元の tmQMg データセット論文の Gilmer-MPNN 参照実装(u-NatQG / d-NatQG グラフ表現)を、
+EGNN / EGNN-PFP と同一の split(`tmQMg/data/split_ids.json`: train 57,756 / val 7,220 / test 7,220)で
+本研究側が再学習したモデル(2026-02〜03)。したがって NatQ の学習データと本比較の test set に重複はない。
+
+元の評価パイプラインは非連結グラフ(対イオン等を含む分子)を評価対象から除外する仕様だったため
+(test n=6964〜7069)、本比較では条件を揃えるべくその除外を行わず、test 7,220件全体で再評価している
+(この再評価の際にモデルを再学習し直してはいない)。
 
 ## 結果(全手法 n=7220)
 
@@ -30,6 +33,8 @@ val 7,220 / test 7,220)で再評価している(モデルの再学習は行っ�
 
 ## 再現性
 
-- モデル重みは全て元論文(tmQMgデータセット論文, u-NatQ/d-NatQ)およびEGNN-PFP側の学習済みチェックポイントをそのまま使用(再学習なし)。
+- u-NatQ/d-NatQ: 元論文の学習スクリプト(`tmQMg/scripts/Gilmer-MPNN/ml.py`)で、本研究と同一splitにより再学習したチェックポイント(各物性フォルダの `models/uNatQ_*.pt`, `models/dNatQ_*.pt`)。
+- EGNN / EGNN-PFP: 各物性フォルダの `models/best_{baseline,pfp}_model.pth`。
+- 再評価時はいずれのモデルも再学習せず、上記チェックポイントをそのまま使用。
 - 評価スクリプト: `tmQMg/scripts/Gilmer-MPNN/{parse_graphs_once_v2.py, eval_one_v2.py}`(元データセットリポジトリ側、本リポジトリには含まず)
 - 生の結果: [`natq_full_results_20260724.json`](./natq_full_results_20260724.json)

@@ -38,6 +38,6 @@ tmQMg_xxx/
 
 [`results/natq_comparison_20260724.md`](./results/natq_comparison_20260724.md)
 
-元tmQMgデータセット論文自身のGilmer-MPNN参照実装(u-NatQ/d-NatQ)と、同一test set(n=7220)で比較。
+元tmQMgデータセット論文のGilmer-MPNN参照実装(u-NatQ/d-NatQ)を、本研究と同一のsplit(`split_ids.json`)で再学習し、同一test set(n=7220)で比較。
 EGNN-PFPが8物性中6物性(HOMO-LUMO gap, Dipole, Polarisability, Entropy, Heat capacity, Gibbs補正)で最良、
 u-NatQがHOMO/LUMOの2物性で最良。
