@@ -28,6 +28,6 @@ Run in this order (see the [top-level README](../../README.md#reproducing-the-re
 
 - Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
 - Batch size: 96
-- Fully connected graphs (no distance cutoff), coordinate updates disabled in `4_train_pfp.py`. **Exception:** `3_train_baseline.py` for this target has coordinate updates **enabled** (its baseline model class also differs from the other QM9 targets).
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
 - Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
 - Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

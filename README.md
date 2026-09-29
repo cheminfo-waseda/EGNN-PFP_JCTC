@@ -30,7 +30,7 @@ For every molecule a graph is built from its 3D structure and fed to an EGNN. Th
 
 The four geometric node features computed in the code are: distance to the geometric centre of the molecule, distance to the nearest atom, mean distance to all other atoms, and the number of atoms within 3.0 Å.
 
-- **Coordinate updates are disabled** (atom positions are used as given), with one exception: `Organic/QM9_HOMO/scripts/3_train_baseline.py` uses a different EGNN variant with coordinate updates enabled.
+- **Coordinate updates are disabled** in all models (atom positions are used as given).
 - QM9: 7 EGNN layers, hidden dim 128, sum pooling, 1,000 epochs.
 - tmQMg: 7 EGNN layers, hidden dim 128, two-stage readout (node decoder → pooling → graph decoder; sum pooling for μ and α, mean pooling otherwise), batch size 96, 500 epochs.
 

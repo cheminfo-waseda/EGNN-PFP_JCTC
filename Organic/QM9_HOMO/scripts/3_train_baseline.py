@@ -61,7 +61,7 @@ class EGNNLayer(MessagePassing):
         )
         
     def forward(self, h, edge_index, pos):
-        # メッセージパッシング + 座標更新
+        # メッセージパッシング（座標更新なし）
         h_updated, coord_update = self.propagate(
             edge_index, 
             h=h, 
@@ -71,8 +71,8 @@ class EGNNLayer(MessagePassing):
         # ノード更新
         h_new = h + h_updated
         
-        # 座標更新
-        pos_new = pos + coord_update
+        # 座標更新OFF（他のQM9スクリプトと同様、座標は入力のまま）
+        pos_new = pos  # coord update OFF
         
         return h_new, pos_new
     
@@ -424,7 +424,7 @@ def main():
     print(f"  Hidden dim:    128")
     print(f"  Layers:        7")
     print(f"  Input:         5-dim one-hot (H,C,N,O,F)")
-    print(f"  Coord update:  Enabled")
+    print(f"  Coord update:  Disabled")
     print(f"  Target:        HOMO Energy")
     print(f"{'='*70}")
     
@@ -563,7 +563,7 @@ def main():
             'input_features': '5-dim one-hot (H,C,N,O,F)',
             'hidden_dim': 128,
             'num_layers': 7,
-            'coord_update': True,
+            'coord_update': False,
             'edge_inference': True
         },
         'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')

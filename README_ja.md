@@ -30,7 +30,7 @@ arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQ
 
 コード上の幾何特徴4つは、分子の幾何中心からの距離、最近接原子との距離、他の全原子との平均距離、3.0 Å以内の原子数です。
 
-- **座標更新はしていません**(原子座標は入力のまま)。例外は `Organic/QM9_HOMO/scripts/3_train_baseline.py` の1本で、座標更新が有効です。
+- 全モデルで**座標更新はしていません**(原子座標は入力のまま)。
 - QM9: EGNN 7層, 隠れ次元128, sum pooling, 1,000 epoch
 - tmQMg: EGNN 7層, 隠れ次元128, 2段readout(node decoder → pooling → graph decoder。μとαはsum pooling、他はmean pooling)、バッチサイズ96, 500 epoch
 
