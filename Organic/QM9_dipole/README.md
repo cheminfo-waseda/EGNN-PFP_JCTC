@@ -1,35 +1,34 @@
 # QM9_dipole
 
-**対象物性**: 双極子モーメント (μ)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Dipole moment μ (D) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (D) | R² |
-|---|---|---|
-| baseline (EGNN) | 0.029 | 参考値（自前学習run）: best_val_mae=0.0288 |
-| PFP記述子付き (EGNN×PFP) | 0.022 | 参考値（自前学習run）: best_val_mae=0.0218 |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (D) |
+|---|---:|
+| EGNN (baseline) | 0.029 |
+| EGNN-PFP | 0.022 |
 
-参考値は scripts/3_train_baseline.py / 4_train_pfp.py による自前学習run(training_baseline_dipole_B3LYP_0115, training_pfp_B3LYP_egnn_official_128_attention_perfect_0115)の training_results.json から。論文本文にはR²の記載はないため省略。
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_dipole/
-├── scripts/
-│   ├── 1_import_data.py   # qm9_xyz の原子数行修復（ASE互換xyz生成）
-│   ├── 2_build_graph.py   # 完全グラフ構築（baseline / PFP記述子付きグラフを生成）
-│   ├── 3_train_baseline.py# EGNN baseline 学習
-│   ├── 4_train_pfp.py     # EGNN×PFP 学習
-│   └── 5_make_plots.py    # baseline vs PFP のテスト誤差比較・プロット作成
-└── results/
-    ├── baseline_training_history.png
-    ├── baseline_predictions.png
-    ├── pfp_training_history.png
-    └── pfp_predictions.png
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（リポジトリには含めない）。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+| `scripts/5_make_plots.py` | Plot learning curves / parity plots |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

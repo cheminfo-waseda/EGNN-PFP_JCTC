@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "EGNN-PFP"
+authors:
+  - family-names: Uchiyama
+    given-names: Ryoichi
+  - family-names: Nakajima
+    given-names: Yuya
+  - family-names: Tanaka
+    given-names: Yuta
+  - family-names: Seino
+    given-names: Junji
+license: MIT
+repository-code: "https://github.com/Ryoichi-lab/EGNN-PFP_JCTC"
+preferred-citation:
+  type: article
+  title: "Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction"
+  authors:
+    - family-names: Uchiyama
+      given-names: Ryoichi
+    - family-names: Nakajima
+      given-names: Yuya
+    - family-names: Tanaka
+      given-names: Yuta
+    - family-names: Seino
+      given-names: Junji
+  year: 2026
+  identifiers:
+    - type: other
+      value: "arXiv:2602.03046"
+  url: "https://arxiv.org/abs/2602.03046"

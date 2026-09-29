@@ -1,32 +1,38 @@
-# Organic（有機分子 / QM9）
+# Organic molecules (QM9)
 
-QM9データセット（有機小分子、約13万分子、B3LYP/6-31G(2df,p)レベル）を対象に、
-EGNN×PFPによる物性予測を行います。
+[日本語](./README_ja.md)
 
-## 物性一覧（12物性）
+Property prediction for the QM9 dataset (~130k small organic molecules, B3LYP/6-31G(2df,p); [Ramakrishnan et al., *Sci. Data* 2014](https://doi.org/10.1038/sdata.2014.22)) with EGNN and EGNN-PFP.
 
-| フォルダ | 物性 | 説明 |
-|---|---|---|
-| [`QM9_dipole`](./QM9_dipole) | μ | 双極子モーメント |
-| [`QM9_polarizability`](./QM9_polarizability) | α | 等方分極率 |
-| [`QM9_HOMO`](./QM9_HOMO) | HOMO | HOMOエネルギー |
-| [`QM9_LUMO`](./QM9_LUMO) | LUMO | LUMOエネルギー |
-| [`QM9_HOMO_LUMO_gap`](./QM9_HOMO_LUMO_gap) | gap | HOMO-LUMOギャップ |
-| [`QM9_R2`](./QM9_R2) | ⟨R²⟩ | 電子空間広がり |
-| [`QM9_ZPVE`](./QM9_ZPVE) | ZPVE | 零点振動エネルギー |
-| [`QM9_U0`](./QM9_U0) | U₀ | 内部エネルギー(0K) |
-| [`QM9_U`](./QM9_U) | U | 内部エネルギー(298.15K) |
-| [`QM9_H`](./QM9_H) | H | エンタルピー |
-| [`QM9_G`](./QM9_G) | G | 自由エネルギー |
-| [`QM9_Cv`](./QM9_Cv) | Cv | 定積熱容量 |
+## Targets (12)
 
-各フォルダ構成は以下の通りです。
+| Folder | Target | Unit | EGNN | EGNN-PFP |
+|---|---|---|---:|---:|
+| [`QM9_dipole`](./QM9_dipole) | Dipole moment μ | D | 0.029 | **0.022** |
+| [`QM9_polarizability`](./QM9_polarizability) | Isotropic polarizability α | Bohr³ | 0.061 | **0.060** |
+| [`QM9_HOMO`](./QM9_HOMO) | HOMO energy ε_HOMO | meV | 28.2 | **22.4** |
+| [`QM9_LUMO`](./QM9_LUMO) | LUMO energy ε_LUMO | meV | 23 | **21.0** |
+| [`QM9_HOMO_LUMO_gap`](./QM9_HOMO_LUMO_gap) | HOMO–LUMO gap Δε | meV | 47.6 | **40.4** |
+| [`QM9_R2`](./QM9_R2) | Electronic spatial extent ⟨R²⟩ | Bohr² | **0.105** | 0.168 |
+| [`QM9_ZPVE`](./QM9_ZPVE) | Zero-point vibrational energy | meV | 1.58 | **1.33** |
+| [`QM9_U0`](./QM9_U0) | Internal energy at 0 K U₀ | meV | 13.6 | **9.7** |
+| [`QM9_U`](./QM9_U) | Internal energy at 298.15 K U | meV | 12.9 | **10.1** |
+| [`QM9_H`](./QM9_H) | Enthalpy H | meV | 11.3 | **10.5** |
+| [`QM9_G`](./QM9_G) | Free energy G | meV | 10.8 | **10.5** |
+| [`QM9_Cv`](./QM9_Cv) | Heat capacity C_v | cal/mol·K | 0.033 | **0.027** |
+
+Test MAE from arXiv:2602.03046, Table 3.
+
+## Folder structure
 
 ```
 QM9_xxx/
-├── README.md   # 物性の詳細・結果サマリ（出典: 論文Table 3）
-├── scripts/    # グラフ構築・baseline学習・PFP学習・評価スクリプト
-└── results/    # baseline vs PFP の比較結果プロット
+├── README.md        # target, result, scripts and settings
+└── scripts/
+    ├── 1_import_data.py     # QM9 → one .xyz per molecule
+    ├── 2_build_graph.py     # baseline / PFP graphs + random split (seed 42)
+    ├── 3_train_baseline.py  # EGNN without PFP descriptors
+    └── 4_train_pfp.py       # EGNN-PFP
 ```
 
-元データ・PFP記述子（256次元）・学習済みグラフ/チェックポイントはサイズの都合上、本リポジトリには含めずローカルでのみ管理しています。
+Some folders contain additional plotting/evaluation scripts (`5_*.py`, `6_*.py`). Data, PFP descriptors (256-dim, ωB97XD mode), graphs and checkpoints are not included; see the [top-level README](../README.md#reproducing-the-results).

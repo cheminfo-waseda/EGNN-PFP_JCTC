@@ -1,6 +1,6 @@
 # Paper
 
-本リポジトリの手法・実験は以下の論文に基づきます。
+[日本語](./README_ja.md)
 
 **Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction**
 
@@ -10,11 +10,8 @@ Ryoichi Uchiyama, Yuya Nakajima, Yuta Tanaka, Junji Seino
 - Waseda Research Institute for Science and Engineering, Waseda University
 - AI Innovation Department, ENEOS Holdings, Inc.
 
-PFP（Matlantisで取得したPreferred Potentialの原子embedding特徴量）をEGNN(E(n)-Equivariant Graph Neural Network)のノード特徴に組み込む"EGNN-PFP"モデルを提案し、QM9（有機分子12物性）およびtmQM（遷移金属錯体5物性）で、PFP記述子なしのEGNN baselineおよび既存3D GNN手法（SchNet, DimeNet++, PaiNN, ViSNetなど）と比較評価。
+Preprint: [arXiv:2602.03046](https://arxiv.org/abs/2602.03046) · Submitted to *J. Chem. Theory Comput.*
 
-- QM9: 12物性中11物性でPFP記述子ありが上回る（例: 双極子モーメントMAE 0.029→0.022 D、HOMO-LUMOギャップ47.6→40.4 meV）
-- tmQM: 5物性(μ, Δε, ε_HOMO, ε_LUMO, Metal_q)すべてでPFP記述子ありが大幅に上回る（例: Metal_q MAE 0.0562→0.0196）
+The paper proposes EGNN-PFP, which adds atomic descriptors from the PFP neural network potential (obtained via Matlantis) to the node features of an E(n)-equivariant graph neural network, and compares it with an EGNN baseline without these descriptors and with other 3D GNNs (SchNet, DimeNet++, PaiNN, ViSNet, …).
 
-詳細な数値は本リポジトリ各物性フォルダのREADMEに転記しています（出典: Table 3, Table 4）。
-
-**arXiv**: [arXiv:2602.03046](https://arxiv.org/abs/2602.03046)
+**Difference between the arXiv preprint and this repository.** The preprint evaluates transition-metal complexes on **tmQM (5 targets: μ, Δε, ε_HOMO, ε_LUMO, metal charge)**. This repository contains the version prepared for JCTC, which uses **tmQMg (8 targets)** instead and adds the u-NatQ / d-NatQ comparison. The QM9 experiments (12 targets) are the same as in the preprint.

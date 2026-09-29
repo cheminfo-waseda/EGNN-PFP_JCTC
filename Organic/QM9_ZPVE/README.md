@@ -1,35 +1,34 @@
 # QM9_ZPVE
 
-**対象物性**: 零点振動エネルギー (ZPVE)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Zero-point vibrational energy ZPVE (meV) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (meV) |
+## Result (test MAE)
+
+| Model | MAE (meV) |
+|---|---:|
+| EGNN (baseline) | 1.58 |
+| EGNN-PFP | 1.33 |
+
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
+
+## Scripts
+
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
+
+| Script | Purpose |
 |---|---|
-| baseline (EGNN) | 1.58 |
-| PFP記述子付き (EGNN×PFP) | 1.33 |
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+| `scripts/5_make_plots.py` | Plot learning curves / parity plots |
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+## Training settings (as in the scripts)
 
-参考値（自前学習run）: baseline run (`training_baseline_zpve_from_pfp_0115`) の best_val_mae = 1.5848 meV、PFP run (`training_pfp_zpve_egnn_official_128_attention_perfect_0112`) の best_val_mae = 1.3321 meV。R²は記録されていないため省略。
-
-## ディレクトリ構成
-
-```
-QM9_ZPVE/
-├── scripts/
-│   ├── 1_import_data.py   # QM9からZPVEを取り出しxyz化
-│   ├── 2_build_graph.py   # xyz+PFP記述子からグラフ構築（baseline/pfp両方を出力）
-│   ├── 3_train_baseline.py # EGNN baseline学習（PFPなし）
-│   ├── 4_train_pfp.py      # EGNN×PFP学習
-│   └── 5_make_plots.py     # 学習済みモデルの評価・プロット作成
-└── results/
-    ├── baseline_training_history.png
-    ├── baseline_predictions.png
-    ├── pfp_training_history.png
-    └── pfp_predictions.png
-```
-
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（このリポジトリには含めていません）。
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 32
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

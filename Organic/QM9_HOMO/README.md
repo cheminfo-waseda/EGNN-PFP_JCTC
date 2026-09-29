@@ -1,33 +1,33 @@
 # QM9_HOMO
 
-**対象物性**: HOMOエネルギー
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** HOMO energy ε_HOMO (meV) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (meV) | R² |
-|---|---|---|
-| baseline (EGNN) | 28.2 | - |
-| PFP記述子付き (EGNN×PFP) | 22.4 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (meV) |
+|---|---:|
+| EGNN (baseline) | 28.2 |
+| EGNN-PFP | 22.4 |
 
-参考値（自前学習run）: baseline run (`training_baseline_HOMO_egnn_`) の best_val_mae = 47.3 meV、PFP run (`training_pfp_HOMO_egnn_official_128_attention_perfect_0110`) の best_val_mae = 22.5 meV（training_stats_*.jsonより。R²の記録なし）。
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_HOMO/
-├── scripts/
-│   ├── 1_import_data.py    # QM9からHOMOエネルギー・座標を抽出しxyz化
-│   ├── 2_build_graph.py    # xyz + PFP記述子からグラフ(.pt)を構築（perfect版）
-│   ├── 3_train_baseline.py # EGNN baseline学習（PFPなし）
-│   └── 4_train_pfp.py      # EGNN×PFP学習
-└── results/
-    ├── baseline_training_history.png
-    ├── pfp_training_history.png
-    └── pfp_predictions_scatter.png
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（本リポジトリには含まない）。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled in `4_train_pfp.py`. **Exception:** `3_train_baseline.py` for this target has coordinate updates **enabled** (its baseline model class also differs from the other QM9 targets).
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

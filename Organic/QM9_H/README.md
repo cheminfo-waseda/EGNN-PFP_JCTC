@@ -1,39 +1,33 @@
 # QM9_H
 
-**対象物性**: エンタルピー (H)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Enthalpy at 298.15 K H (meV) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (meV) | R² |
-|---|---|---|
-| baseline (EGNN) | 11.3 | - |
-| PFP記述子付き (EGNN×PFP) | 10.5 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (meV) |
+|---|---:|
+| EGNN (baseline) | 11.3 |
+| EGNN-PFP | 10.5 |
 
-参考値（自前学習run、training_stats_*.json記載値）:
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-| 構成 | Val MAE (meV) | エポック数 |
-|---|---|---|
-| baseline (training_baseline_H_egnn_1217) | 37.9 | 298 |
-| PFP記述子付き (QM9_H_training_pfp_egnn_1217) | 19.6 | 443 |
+## Scripts
 
-※ 上記の自前学習runは論文公式数値(Table 3)とは別の中間チェックポイントであり、論文の最終結果はTable 3の値を参照のこと。R²は論文に記載がないため省略。
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-## ディレクトリ構成
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
 
-```
-QM9_H/
-├── scripts/
-│   ├── 1_import_data.py    # QM9からHエンタルピーデータを抽出・変換
-│   ├── 2_build_graph.py    # 分子グラフ構築（PFP記述子付与, perfect版）
-│   ├── 3_train_baseline.py # EGNN baseline学習（PFPなし）
-│   └── 4_train_pfp.py      # EGNN×PFP学習
-└── results/
-    ├── baseline_training_history.png  # baseline学習曲線
-    └── pfp_training_history.png       # EGNN×PFP学習曲線
-```
+## Training settings (as in the scripts)
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（このリポジトリには含めていない）。
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 32
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

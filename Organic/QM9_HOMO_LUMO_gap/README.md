@@ -1,34 +1,33 @@
 # QM9_HOMO_LUMO_gap
 
-**対象物性**: HOMO-LUMOギャップ
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** HOMO–LUMO gap Δε (meV) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (meV) | R² |
-|---|---|---|
-| baseline (EGNN) | 47.6 | - |
-| PFP記述子付き (EGNN×PFP) | 40.4 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (meV) |
+|---|---:|
+| EGNN (baseline) | 47.6 |
+| EGNN-PFP | 40.4 |
 
-R²は論文・自前学習run(`training_baseline_HOMO_LUMO_perfect_0113`, `training_pfp_gap_egnn_official_128_perfect_attention_0110`)のtraining_results.jsonいずれにも記載がないため省略。
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_HOMO_LUMO_gap/
-├── scripts/
-│   ├── 1_import_data.py    # QM9からHOMO-LUMOギャップ・座標を抽出し.xyz化
-│   ├── 2_build_graph.py    # .xyz + PFP記述子からグラフ構築（baseline/pfp両方）
-│   ├── 3_train_baseline.py # EGNN baseline学習（PFPなし）
-│   └── 4_train_pfp.py      # EGNN×PFP学習
-└── results/
-    ├── baseline_training_history.png
-    ├── baseline_predictions.png
-    ├── pfp_training_history.png
-    └── pfp_predictions.png
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（本リポジトリには含めない）。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 1e-3, cosine annealing, 1,000 epochs
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

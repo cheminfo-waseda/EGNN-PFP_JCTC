@@ -1,32 +1,33 @@
 # QM9_Cv
 
-**対象物性**: 定積熱容量 (Cv)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Heat capacity at 298.15 K C_v (cal/mol·K) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (cal/mol・K) | R² |
-|---|---|---|
-| baseline (EGNN) | 0.033 | - |
-| PFP記述子付き (EGNN×PFP) | 0.027 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (cal/mol·K) |
+|---|---:|
+| EGNN (baseline) | 0.033 |
+| EGNN-PFP | 0.027 |
 
-参考値（自前学習run, `training_baseline_Cv_egnn_1216` / `training_pfp_Cv_egnn_1216`）: baseline best_val_MAE = 0.0384, EGNN-PFP best_val_MAE = 0.0281 cal/(mol・K)（training_stats_*.json記載。R²は記録されていない）
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_Cv/
-├── scripts/
-│   ├── 1_import_data.py   # QM9からCvを抽出・原子参照エネルギー補正、xyz出力
-│   ├── 2_build_graph.py   # xyz + PFP記述子からグラフ(.pt)構築（baseline/pfp両対応）
-│   ├── 3_train_baseline.py # EGNN baseline学習（PFPなし）
-│   └── 4_train_pfp.py      # EGNN×PFP学習
-└── results/
-    ├── baseline_training_history.png  # baseline学習曲線
-    └── pfp_training_history.png       # EGNN-PFP学習曲線
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子・グラフファイル(.pt)・チェックポイント(.pth)はサイズの都合上ローカルのみで管理し、本リポジトリには含めていない。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 32
+- Radius graph (5.0 Å cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

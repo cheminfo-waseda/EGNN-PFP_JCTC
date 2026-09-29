@@ -1,41 +1,35 @@
 # QM9_R2
 
-**対象物性**: 電子空間広がり ⟨R²⟩
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Electronic spatial extent ⟨R²⟩ (Bohr²) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (Bohr²) |
+## Result (test MAE)
+
+| Model | MAE (Bohr²) |
+|---|---:|
+| EGNN (baseline) | 0.105 |
+| EGNN-PFP | 0.168 |
+
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
+
+> **Note.** ⟨R²⟩ is the only QM9 target for which adding PFP descriptors *worsens* the MAE. A plausible reason is that PFP descriptors encode local environments, whereas ⟨R²⟩ reflects the spatial extent of the whole molecule.
+
+## Scripts
+
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
+
+| Script | Purpose |
 |---|---|
-| baseline (EGNN) | 0.105 |
-| PFP記述子付き (EGNN×PFP) | 0.168 |
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+## Training settings (as in the scripts)
 
-**注意**: この物性は、本研究で扱った全物性の中で唯一PFP記述子の追加により予測精度が悪化する例外的なケースである。PFP記述子は局所的な電子状態の情報を捉えるのに有効だが、⟨R²⟩のような長距離・分子全体スケールの空間的広がりを表す物性には不向きであることを示す結果と考えられる。
-
-なお、決定係数R²は論文には記載がないが、自前学習run（参考値）では以下が得られている。
-
-| 構成 | best val MAE (参考値, 自前学習run) |
-|---|---|
-| baseline (`training_baseline_r2_from_pfp_0115`) | 0.0660 |
-| PFP記述子付き (`training_pfp_r2_egnn_official_128_attention_perfect_0112`) | 0.1679 |
-
-## ディレクトリ構成
-
-```
-QM9_R2/
-├── scripts/
-│   ├── 1_import_data.py   # QM9からR²・座標を抽出しxyzファイルとして保存
-│   ├── 2_build_graph.py   # xyzファイル+PFP記述子からグラフ(.pt)を構築
-│   ├── 3_train_baseline.py # EGNN baseline（PFPなし）学習スクリプト
-│   └── 4_train_pfp.py     # EGNN×PFP学習スクリプト
-└── results/
-    ├── baseline_training_history.png
-    ├── baseline_predictions.png
-    ├── pfp_training_history.png
-    └── pfp_predictions.png
-```
-
-元データ・PFP記述子・グラフファイル・チェックポイントはサイズの都合上ローカルのみで管理し、本リポジトリには含めていない。
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

@@ -1,36 +1,35 @@
 # QM9_U
 
-**対象物性**: 内部エネルギー 298.15K (U)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Internal energy at 298.15 K U (meV) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (meV) | R² |
-|---|---|---|
-| baseline (EGNN) | 12.9 | - |
-| PFP記述子付き (EGNN×PFP) | 10.1 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (meV) |
+|---|---:|
+| EGNN (baseline) | 12.9 |
+| EGNN-PFP | 10.1 |
 
-参考値（自前学習run, test_evaluation/test_results.json より）: EGNN×PFP run(`QM9_u_training_pfp_egnn_128_attention_perfect_0110`)の R² = 0.999998（テストセット, N=12985）。MAE = 10.14 meV で論文値とほぼ一致。
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_U/
-├── README.md
-├── scripts/
-│   ├── 1_import_data.py    # QM9からU(298.15K)を抽出・原子参照エネルギー補正
-│   ├── 2_build_graph.py    # xyz+PFP記述子からグラフ(.pt)構築（perfect版）
-│   ├── 3_train_baseline.py # EGNN baseline学習（official実装）
-│   ├── 4_train_pfp.py      # EGNN×PFP学習（attention付き）
-│   ├── 5_evaluate_pfp.py   # PFPモデルのテスト評価（MAE/R²/散布図等）
-│   └── 6_make_plots.py     # チェックポイントから学習履歴プロット再作成
-└── results/
-    ├── baseline_training_history.png       # baseline学習曲線
-    ├── pfp_predictions_epoch500.png        # PFPモデル 予測 vs 実測 散布図
-    └── pfp_test_comprehensive_analysis.png # PFPモデル テスト総合解析
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理（本リポジトリには含めない）。学習済みチェックポイント(.pth)・グラフファイル(.pt)・ログ(.log)も同様の理由で除外。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+| `scripts/5_evaluate_pfp.py` | Evaluate the trained pfp model on the test set |
+| `scripts/6_make_plots.py` | Plot learning curves / parity plots |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 32
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42

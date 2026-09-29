@@ -1,34 +1,33 @@
 # QM9_polarizability
 
-**対象物性**: 等方分極率 (α)
-**データセット**: QM9
-**手法**: EGNN(baseline) vs EGNN×PFP記述子
+**Target:** Isotropic polarizability α (Bohr³) · **Dataset:** QM9 · **Models:** EGNN (baseline) vs EGNN-PFP
 
-## 結果サマリ
+[日本語](./README_ja.md)
 
-| 構成 | MAE (Bohr³) | R² |
-|---|---|---|
-| baseline (EGNN) | 0.061 | - |
-| PFP記述子付き (EGNN×PFP) | 0.060 | - |
+## Result (test MAE)
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+| Model | MAE (Bohr³) |
+|---|---:|
+| EGNN (baseline) | 0.061 |
+| EGNN-PFP | 0.060 |
 
-R²は論文には記載がなく、移植元の自前学習run(baseline: `training_baseline_polarizability_perfect_0115`, best_val_mae=0.0607; PFP: `training_pfp_polarizability_egnn_official_128_attention_perfect_0110`, best_val_mae=0.0596)の `training_results.json` にもR²の記録がないため省略。
+Source: Uchiyama et al., arXiv:2602.03046, Table 3.
 
-## ディレクトリ構成
+## Scripts
 
-```
-QM9_polarizability/
-├── scripts/
-│   ├── 1_import_data.py    # QM9から分極率・座標を抽出しxyz化
-│   ├── 2_build_graph.py    # xyz+PFP記述子からグラフ構築（baseline/pfp両方を出力）
-│   ├── 3_train_baseline.py # EGNN baseline学習
-│   └── 4_train_pfp.py      # EGNN×PFP学習
-└── results/
-    ├── baseline_training_history.png
-    ├── baseline_predictions.png
-    ├── pfp_training_history.png
-    └── pfp_predictions.png
-```
+Run in this order (see the [top-level README](../../README.md#reproducing-the-results) for data preparation and path settings).
 
-元データ・PFP記述子はサイズの都合上ローカルのみで管理。
+| Script | Purpose |
+|---|---|
+| `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
+| `scripts/4_train_pfp.py` | Train EGNN-PFP |
+
+## Training settings (as in the scripts)
+
+- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
+- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42
