@@ -607,7 +607,7 @@ def main():
     )
     
     # Early Stopping設定
-    patience = 500
+    patience = 10**9  # early stopping disabled: all reported runs trained 1,000 epochs (original value 500)
     min_improvement = 0.0001  # 0.0001 D
     
     print(f"\n{'='*70}")

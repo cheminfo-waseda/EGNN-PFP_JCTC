@@ -503,7 +503,7 @@ def main():
     # 絶対パス設定
     QM9_HOMOLUMO_DIR = "/home/users/uchiyama/QM9_HOMO_LUMO"
     GRAPH_DIR = os.path.join(QM9_HOMOLUMO_DIR, "graphs_HOMO_LUMO_qm9_B3LYP_pfp_perfect")
-    OUTPUT_DIR = os.path.join(QM9_HOMOLUMO_DIR, "training_pfp_gap_egnn_official_128_perfect_attention_0110")
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_HOMO_LUMO/training_pfp_gap_lr5e-4_20261003"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -556,7 +556,7 @@ def main():
     print(f"✓ Parameters: {num_params:,}")
     
     # Optimizer & Scheduler
-    initial_lr = 1e-3
+    initial_lr = 5e-4  # changed from 1e-3 to match all other models (2026-10-03)
     optimizer = optim.Adam(model.parameters(), lr=initial_lr, weight_decay=1e-16)
     
     num_epochs = 1000
@@ -567,7 +567,7 @@ def main():
     )
     
     # Early Stopping設定
-    patience = 500
+    patience = 10**9  # early stopping disabled (original 500)
     min_improvement = 0.0001  # 0.0001 eV
     
     print(f"\n{'='*70}")

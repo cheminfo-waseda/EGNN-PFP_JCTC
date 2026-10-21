@@ -2,16 +2,15 @@
 # -*- coding: utf-8 -*-
 
 """
-QM9 B3LYP HOMO予測 - ベースラインEGNN
-EGNN原著論文完全準拠（PFP記述子なし）
+QM9 B3LYP HOMO予測 - EGNN Baseline
+EGNN公式実装の忠実な再現（PFPなし）+ Early Stopping
+PFP版グラフからone-hot特徴のみを抽出して使用
 """
 
 import torch
 import torch.nn as nn
 import torch.optim as optim
 from torch_geometric.data import DataLoader
-from torch_geometric.nn import MessagePassing, global_add_pool
-from torch_scatter import scatter
 import numpy as np
 import matplotlib.pyplot as plt
 from tqdm import tqdm
@@ -19,230 +18,342 @@ import os
 import json
 from datetime import datetime
 import math
+from sklearn.metrics import r2_score
 
 # =============================================
-# EGNN Layer（論文準拠）
+# Utility functions
 # =============================================
 
-class EGNNLayer(MessagePassing):
-    """EGNN原著論文 Section 5.3 QM9実験準拠"""
-    def __init__(self, hidden_dim, activation='swish'):
-        super().__init__(aggr='add')
+def unsorted_segment_sum(data, segment_ids, num_segments):
+    """セグメント単位の和"""
+    result_shape = (num_segments, data.size(1))
+    result = data.new_full(result_shape, 0)
+    segment_ids = segment_ids.unsqueeze(-1).expand(-1, data.size(1))
+    result.scatter_add_(0, segment_ids, data)
+    return result
+
+
+def unsorted_segment_mean(data, segment_ids, num_segments):
+    """セグメント単位の平均"""
+    result_shape = (num_segments, data.size(1))
+    segment_ids_expanded = segment_ids.unsqueeze(-1).expand(-1, data.size(1))
+    result = data.new_full(result_shape, 0)
+    count = data.new_full(result_shape, 0)
+    result.scatter_add_(0, segment_ids_expanded, data)
+    count.scatter_add_(0, segment_ids_expanded, torch.ones_like(data))
+    return result / count.clamp(min=1)
+
+
+# =============================================
+# E_GCL_mask Layer (EGNN公式実装)
+# =============================================
+
+class E_GCL_mask(nn.Module):
+    """
+    E_GCL with masking support (EGNN公式実装)
+    座標更新を無効化したバージョン
+    """
+    def __init__(self, input_nf, output_nf, hidden_nf, edges_in_d=0, 
+                 nodes_attr_dim=0, act_fn=nn.SiLU(), recurrent=True, 
+                 coords_weight=1.0, attention=False):
+        super(E_GCL_mask, self).__init__()
         
-        self.hidden_dim = hidden_dim
+        input_edge = input_nf * 2
+        self.coords_weight = coords_weight
+        self.recurrent = recurrent
+        self.attention = attention
+        self.epsilon = 1e-8
         
-        # φe: メッセージ関数（論文 式3）
-        self.message_mlp = nn.Sequential(
-            nn.Linear(hidden_dim * 2 + 1, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.SiLU()
+        edge_coords_nf = 1
+        
+        # Edge model
+        self.edge_mlp = nn.Sequential(
+            nn.Linear(input_edge + edge_coords_nf + edges_in_d, hidden_nf),
+            act_fn,
+            nn.Linear(hidden_nf, hidden_nf),
+            act_fn
         )
         
-        # φx: 座標更新関数（論文 式4）
-        self.coord_mlp = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, 1),
-            nn.Tanh()
-        )
-        
-        # φinf: エッジ推論（論文 Section 3.3）
-        self.edge_inference = nn.Sequential(
-            nn.Linear(hidden_dim, 1),
-            nn.Sigmoid()
-        )
-        
-        # φh: ノード更新関数（論文 式6）
+        # Node model
         self.node_mlp = nn.Sequential(
-            nn.Linear(hidden_dim * 2, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim)
+            nn.Linear(hidden_nf + input_nf + nodes_attr_dim, hidden_nf),
+            act_fn,
+            nn.Linear(hidden_nf, output_nf)
         )
         
-    def forward(self, h, edge_index, pos):
-        # メッセージパッシング（座標更新なし）
-        h_updated, coord_update = self.propagate(
-            edge_index, 
-            h=h, 
-            pos=pos
-        )
+        # Attention
+        if self.attention:
+            self.att_mlp = nn.Sequential(
+                nn.Linear(hidden_nf, 1),
+                nn.Sigmoid()
+            )
         
-        # ノード更新
-        h_new = h + h_updated
-        
-        # 座標更新OFF（他のQM9スクリプトと同様、座標は入力のまま）
-        pos_new = pos  # coord update OFF
-        
-        return h_new, pos_new
+        self.act_fn = act_fn
     
-    def message(self, h_i, h_j, pos_i, pos_j):
-        """論文 式(3)"""
-        rel_pos = pos_i - pos_j
-        dist_sq = torch.sum(rel_pos ** 2, dim=-1, keepdim=True)
+    def edge_model(self, source, target, radial, edge_attr):
+        """エッジ特徴の計算"""
+        if edge_attr is None:
+            out = torch.cat([source, target, radial], dim=1)
+        else:
+            out = torch.cat([source, target, radial, edge_attr], dim=1)
+        out = self.edge_mlp(out)
         
-        message_input = torch.cat([h_i, h_j, dist_sq], dim=-1)
-        message = self.message_mlp(message_input)
+        if self.attention:
+            att_val = self.att_mlp(out)
+            out = out * att_val
         
-        # エッジ推論
-        edge_weight = self.edge_inference(message)
-        message = message * edge_weight
-        
-        return message
-    
-    def propagate(self, edge_index, h, pos):
-        """座標更新を含むメッセージパッシング"""
-        # ノード更新
-        out = super().propagate(edge_index, h=h, pos=pos)
-        
-        # 座標更新（論文 式4）
-        row, col = edge_index
-        h_i, h_j = h[row], h[col]
-        pos_i, pos_j = pos[row], pos[col]
-        
-        rel_pos_ij = pos_i - pos_j
-        dist_sq = torch.sum(rel_pos_ij ** 2, dim=-1, keepdim=True)
-        
-        message_input = torch.cat([h_i, h_j, dist_sq], dim=-1)
-        message = self.message_mlp(message_input)
-        
-        # 座標更新の重み
-        coord_weights = self.coord_mlp(message)
-        coord_update_edges = rel_pos_ij * coord_weights
-        
-        # 集約
-        coord_update = scatter(
-            coord_update_edges, 
-            row, 
-            dim=0, 
-            dim_size=pos.size(0), 
-            reduce='add'
-        )
-        
-        # 正規化（論文 式5のC）
-        count = scatter(
-            torch.ones(edge_index.size(1), 1, device=pos.device),
-            row,
-            dim=0,
-            dim_size=pos.size(0),
-            reduce='add'
-        )
-        coord_update = coord_update / (count + 1e-8)
-        
-        return out, coord_update
-    
-    def aggregate(self, inputs, index, ptr=None, dim_size=None):
-        """論文 式(5)"""
-        out = scatter(inputs, index, dim=0, dim_size=dim_size, reduce='add')
-        
-        count = scatter(
-            torch.ones(inputs.size(0), 1, device=inputs.device),
-            index,
-            dim=0,
-            dim_size=dim_size,
-            reduce='add'
-        )
-        
-        out = out / (count + 1e-8)
         return out
     
-    def update(self, aggr_out, h):
-        """論文 式(6)"""
-        update_input = torch.cat([h, aggr_out], dim=-1)
-        h_new = self.node_mlp(update_input)
-        return h_new
-
-
-# =============================================
-# ベースラインEGNN（PFPなし）
-# =============================================
-
-class BaselineEGNN(nn.Module):
-    """
-    ベースラインEGNN - EGNN原著論文準拠
-    入力: 原子タイプのみ（5次元 one-hot: H, C, N, O, F）
-    """
-    def __init__(self, 
-                 input_dim=5,
-                 hidden_dim=128,
-                 num_layers=7):
-        super().__init__()
+    def node_model(self, x, edge_index, edge_attr, node_attr):
+        """ノード特徴の更新"""
+        row, col = edge_index
+        agg = unsorted_segment_sum(edge_attr, row, num_segments=x.size(0))
         
-        # ノードエンコーダ
-        self.node_encoder = nn.Sequential(
-            nn.Linear(input_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim)
-        )
-        
-        # EGNN層（7層 - 論文準拠）
-        self.egnn_layers = nn.ModuleList([
-            EGNNLayer(hidden_dim=hidden_dim, activation='swish')
-            for _ in range(num_layers)
-        ])
-        
-        # HOMO予測ヘッド（論文準拠）
-        self.homo_head = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, hidden_dim),
-            nn.SiLU(),
-            nn.Linear(hidden_dim, 1)
-        )
-        
-    def forward(self, batch):
-        # 原子タイプone-hotエンコーディング
-        x = self._create_atom_features(batch)
-        
-        # エンコーディング
-        h = self.node_encoder(x)
-        pos = batch.pos
-        
-        # EGNN層
-        for layer in self.egnn_layers:
-            h, pos = layer(h, batch.edge_index, pos)
-        
-        # ノードごとのHOMO寄与
-        node_homo = self.homo_head(h)
-        
-        # 分子全体のHOMO（sum pooling - 論文準拠）
-        molecular_homo = global_add_pool(node_homo, batch.batch)
-        
-        return {
-            'molecular_homo': molecular_homo,
-            'node_embeddings': h,
-            'updated_positions': pos
-        }
-    
-    def _create_atom_features(self, batch):
-        """
-        原子タイプのone-hotエンコーディング（論文準拠）
-        H=1, C=6, N=7, O=8, F=9
-        """
-        # batch.xの最初の5次元が原子タイプone-hot（ベースラインデータの場合）
-        if batch.x.size(1) == 5:
-            return batch.x
+        if node_attr is not None:
+            agg = torch.cat([x, agg, node_attr], dim=1)
         else:
-            # もしPFP付きデータの場合、最初の256次元から原子番号を抽出
-            atomic_nums = torch.argmax(batch.x[:, :256], dim=1)
-            features = torch.zeros(atomic_nums.size(0), 5, device=batch.x.device)
-            
-            # H=1→0, C=6→1, N=7→2, O=8→3, F=9→4
-            atom_map = {1: 0, 6: 1, 7: 2, 8: 3, 9: 4}
-            for i, z in enumerate(atomic_nums):
-                z_val = z.item()
-                if z_val in atom_map:
-                    features[i, atom_map[z_val]] = 1
-            
-            return features
+            agg = torch.cat([x, agg], dim=1)
+        
+        out = self.node_mlp(agg)
+        
+        if self.recurrent:
+            out = x + out
+        
+        return out, agg
+    
+    def coord2radial(self, edge_index, coord):
+        """座標から距離を計算"""
+        row, col = edge_index
+        coord_diff = coord[row] - coord[col]
+        radial = torch.sum(coord_diff ** 2, dim=1, keepdim=True)
+        
+        norm = torch.sqrt(radial).detach() + self.epsilon
+        coord_diff = coord_diff / norm
+        
+        return radial, coord_diff
+    
+    def forward(self, h, edge_index, coord, node_mask, edge_mask, 
+                edge_attr=None, node_attr=None, n_nodes=None):
+        """順伝播（座標更新なし）"""
+        row, col = edge_index
+        radial, coord_diff = self.coord2radial(edge_index, coord)
+        
+        edge_feat = self.edge_model(h[row], h[col], radial, edge_attr)
+        edge_feat = edge_feat * edge_mask
+        
+        h, agg = self.node_model(h, edge_index, edge_feat, node_attr)
+        
+        return h, coord, edge_attr
 
 
 # =============================================
-# Cosine Annealing Scheduler（論文準拠）
+# EGNN公式実装（Baseline）
+# =============================================
+
+class EGNN_Official(nn.Module):
+    """
+    EGNN公式実装の忠実な再現（Baseline: PFPなし）
+    QM9 HOMO予測用
+    """
+    def __init__(self, in_node_nf, in_edge_nf, hidden_nf, device='cpu', 
+                 act_fn=nn.SiLU(), n_layers=7, coords_weight=1.0, 
+                 attention=False, node_attr=True):
+        super(EGNN_Official, self).__init__()
+        
+        self.hidden_nf = hidden_nf
+        self.device = device
+        self.n_layers = n_layers
+        self.node_attr = node_attr
+        
+        # Encoder
+        self.embedding = nn.Linear(in_node_nf, hidden_nf)
+        
+        if node_attr:
+            n_node_attr = in_node_nf
+        else:
+            n_node_attr = 0
+        
+        # EGNN layers
+        for i in range(n_layers):
+            self.add_module(
+                f"gcl_{i}",
+                E_GCL_mask(
+                    self.hidden_nf, 
+                    self.hidden_nf, 
+                    self.hidden_nf,
+                    edges_in_d=in_edge_nf,
+                    nodes_attr_dim=n_node_attr,
+                    act_fn=act_fn,
+                    recurrent=True,
+                    coords_weight=coords_weight,
+                    attention=attention
+                )
+            )
+        
+        # Decoders for HOMO
+        self.node_dec = nn.Sequential(
+            nn.Linear(self.hidden_nf, self.hidden_nf),
+            act_fn,
+            nn.Linear(self.hidden_nf, self.hidden_nf)
+        )
+        
+        self.graph_dec = nn.Sequential(
+            nn.Linear(self.hidden_nf, self.hidden_nf),
+            act_fn,
+            nn.Linear(self.hidden_nf, 1)
+        )
+        
+        self.to(self.device)
+    
+    def forward(self, h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes):
+        """
+        Args:
+            h0: ノード特徴 [total_nodes, in_node_nf]
+            x: 座標 [total_nodes, 3]
+            edges: エッジインデックス [2, num_edges]
+            edge_attr: エッジ特徴 [num_edges, in_edge_nf]
+            node_mask: ノードマスク [total_nodes, 1]
+            edge_mask: エッジマスク [num_edges, 1]
+            n_nodes: グラフあたりのノード数
+        """
+        h = self.embedding(h0)
+        
+        for i in range(self.n_layers):
+            if self.node_attr:
+                h, _, _ = self._modules[f"gcl_{i}"](
+                    h, edges, x, node_mask, edge_mask,
+                    edge_attr=edge_attr,
+                    node_attr=h0,
+                    n_nodes=n_nodes
+                )
+            else:
+                h, _, _ = self._modules[f"gcl_{i}"](
+                    h, edges, x, node_mask, edge_mask,
+                    edge_attr=edge_attr,
+                    node_attr=None,
+                    n_nodes=n_nodes
+                )
+        
+        h = self.node_dec(h)
+        h = h * node_mask
+        h = h.view(-1, n_nodes, self.hidden_nf)
+        h = torch.sum(h, dim=1)
+        pred = self.graph_dec(h)
+        
+        return pred.squeeze(1)
+
+
+# =============================================
+# データ前処理（公式実装形式に変換・Baseline用）
+# =============================================
+
+def create_atom_onehot(batch, device):
+    """
+    原子番号からone-hot特徴を作成（H, C, N, O, F）
+    PFP特徴が含まれている場合は、原子番号部分のみを抽出
+    """
+    node_features = batch.x
+    
+    # ノード特徴の次元数で判定
+    if node_features.size(1) == 5:
+        # すでにone-hotの場合（ベースライン用グラフ）
+        return node_features.to(device)
+    
+    elif node_features.size(1) == 261:
+        # PFP版グラフ（256 PFP + 1 atomic_num + 4 geometric）
+        # 257番目（index 256）が原子番号
+        atomic_nums = node_features[:, 256].long()
+        
+        # one-hot特徴を作成
+        features = torch.zeros(atomic_nums.size(0), 5, device=device)
+        
+        # H=1, C=6, N=7, O=8, F=9 -> one-hot index
+        atom_map = {1: 0, 6: 1, 7: 2, 8: 3, 9: 4}
+        for i, z in enumerate(atomic_nums):
+            z_val = z.item()
+            if z_val in atom_map:
+                features[i, atom_map[z_val]] = 1
+            else:
+                # 未知の原子番号はHとして扱う
+                features[i, 0] = 1
+        
+        return features
+    
+    else:
+        raise ValueError(f"Unexpected node feature dimension: {node_features.size(1)}")
+
+
+def prepare_batch_official_baseline(batch, device):
+    """
+    PyG形式のバッチを公式EGNN形式に変換（ベースライン用）
+    PFP版グラフからもone-hot特徴のみを抽出可能
+    """
+    batch_size = batch.batch.max().item() + 1
+    max_nodes = 0
+    
+    node_counts = []
+    for i in range(batch_size):
+        mask = (batch.batch == i)
+        node_counts.append(mask.sum().item())
+        max_nodes = max(max_nodes, mask.sum().item())
+    
+    total_nodes = batch_size * max_nodes
+    
+    # ★one-hot特徴を作成（PFP版からも抽出可能）
+    atom_features = create_atom_onehot(batch, device)
+    
+    h0 = torch.zeros(total_nodes, 5, device=device)
+    x = torch.zeros(total_nodes, 3, device=device)
+    node_mask = torch.zeros(total_nodes, 1, device=device)
+    
+    for i, n_nodes in enumerate(node_counts):
+        mask = (batch.batch == i)
+        start_idx = i * max_nodes
+        
+        h0[start_idx:start_idx + n_nodes] = atom_features[mask]
+        x[start_idx:start_idx + n_nodes] = batch.pos[mask].to(device)
+        node_mask[start_idx:start_idx + n_nodes] = 1.0
+    
+    edges_list = []
+    edge_mask_list = []
+    
+    for i in range(batch_size):
+        graph_mask = (batch.batch == i)
+        graph_nodes = graph_mask.nonzero(as_tuple=True)[0]
+        
+        edge_mask_graph = (graph_mask[batch.edge_index[0]] & 
+                          graph_mask[batch.edge_index[1]])
+        
+        if edge_mask_graph.sum() > 0:
+            graph_edges = batch.edge_index[:, edge_mask_graph]
+            
+            old_to_new = torch.zeros(batch.x.size(0), dtype=torch.long, device=device)
+            old_to_new[graph_nodes] = torch.arange(len(graph_nodes), device=device) + i * max_nodes
+            
+            new_edges = old_to_new[graph_edges.to(device)]
+            
+            edges_list.append(new_edges)
+            edge_mask_list.append(torch.ones(new_edges.size(1), 1, device=device))
+    
+    if edges_list:
+        edges = torch.cat(edges_list, dim=1)
+        edge_mask = torch.cat(edge_mask_list, dim=0)
+    else:
+        edges = torch.zeros(2, 0, dtype=torch.long, device=device)
+        edge_mask = torch.zeros(0, 1, device=device)
+    
+    # ★ベースラインではエッジ特徴なし（距離は座標から計算される）
+    edge_attr = None
+    
+    return h0, x, edges, edge_attr, node_mask, edge_mask, max_nodes, batch.y.to(device)
+
+
+# =============================================
+# Cosine Annealing Scheduler
 # =============================================
 
 class CosineAnnealingScheduler:
-    """EGNN論文のCosine Decay"""
+    """Cosine Annealing学習率スケジューラ"""
     def __init__(self, optimizer, max_epochs, eta_min=1e-7):
         self.optimizer = optimizer
         self.max_epochs = max_epochs
@@ -265,11 +376,11 @@ class CosineAnnealingScheduler:
 
 
 # =============================================
-# 訓練・評価関数
+# 訓練・評価関数（公式実装形式）
 # =============================================
 
-def train_epoch(model, loader, optimizer, device):
-    """1エポックの訓練"""
+def train_epoch_official(model, loader, optimizer, device):
+    """公式実装形式での訓練"""
     model.train()
     total_loss = 0
     total_mae = 0
@@ -277,27 +388,37 @@ def train_epoch(model, loader, optimizer, device):
     
     for batch in tqdm(loader, desc="Training", leave=False):
         batch = batch.to(device)
-        optimizer.zero_grad()
         
-        outputs = model(batch)
-        pred = outputs['molecular_homo'].squeeze()
-        target = batch.y.squeeze()
+        h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
+            prepare_batch_official_baseline(batch, device)
+        
+        optimizer.zero_grad()
+        pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
         
         loss = nn.MSELoss()(pred, target)
         mae = torch.abs(pred - target).mean()
         
+        if torch.isnan(loss) or torch.isinf(loss):
+            print(f"\n⚠️  Warning: NaN/Inf loss detected, skipping batch")
+            continue
+        
         loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
         
-        total_loss += loss.item() * len(batch.y)
-        total_mae += mae.item() * len(batch.y)
-        num_samples += len(batch.y)
+        if not torch.isnan(mae) and not torch.isinf(mae):
+            total_loss += loss.item() * len(target)
+            total_mae += mae.item() * len(target)
+            num_samples += len(target)
+    
+    if num_samples == 0:
+        return float('inf'), float('inf')
     
     return total_loss / num_samples, total_mae / num_samples
 
 
-def validate_epoch(model, loader, device):
-    """1エポックの評価"""
+def validate_epoch_official(model, loader, device):
+    """公式実装形式での検証"""
     model.eval()
     total_mae = 0
     num_samples = 0
@@ -309,50 +430,106 @@ def validate_epoch(model, loader, device):
         for batch in tqdm(loader, desc="Validation", leave=False):
             batch = batch.to(device)
             
-            outputs = model(batch)
-            pred = outputs['molecular_homo'].squeeze()
-            target = batch.y.squeeze()
+            h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
+                prepare_batch_official_baseline(batch, device)
+            
+            pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
+            
+            if torch.isnan(pred).any() or torch.isinf(pred).any():
+                print(f"\n⚠️  Warning: NaN/Inf detected in predictions!")
+                continue
             
             mae = torch.abs(pred - target).mean()
             
-            total_mae += mae.item() * len(batch.y)
-            num_samples += len(batch.y)
-            
-            all_preds.append(pred.cpu().numpy())
-            all_targets.append(target.cpu().numpy())
+            if not torch.isnan(mae) and not torch.isinf(mae):
+                total_mae += mae.item() * len(target)
+                num_samples += len(target)
+                
+                all_preds.append(pred.cpu().numpy())
+                all_targets.append(target.cpu().numpy())
     
-    all_preds = np.concatenate(all_preds)
-    all_targets = np.concatenate(all_targets)
+    if num_samples == 0:
+        return float('inf'), np.array([]), np.array([])
+    
+    all_preds = np.concatenate(all_preds) if all_preds else np.array([])
+    all_targets = np.concatenate(all_targets) if all_targets else np.array([])
     
     return total_mae / num_samples, all_preds, all_targets
 
 
+# =============================================
+# プロット関数
+# =============================================
+
 def plot_predictions(predictions, targets, epoch, mae, output_dir):
-    """予測結果のプロット"""
-    from sklearn.metrics import r2_score
+    """予測結果をプロット"""
+    valid_mask = ~(np.isnan(predictions) | np.isnan(targets) | 
+                   np.isinf(predictions) | np.isinf(targets))
     
-    plt.figure(figsize=(10, 10))
-    plt.scatter(targets, predictions, alpha=0.4, s=20, edgecolors='none')
+    if valid_mask.sum() == 0:
+        print(f"\n⚠️  Warning: No valid data for plotting at epoch {epoch}")
+        return
     
+    predictions = predictions[valid_mask]
+    targets = targets[valid_mask]
+    
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    
+    # 予測結果
+    ax1 = axes[0]
+    ax1.scatter(targets, predictions, alpha=0.4, s=20, edgecolors='none')
     min_val = min(targets.min(), predictions.min())
     max_val = max(targets.max(), predictions.max())
-    plt.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2, label='Perfect prediction')
+    ax1.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
+    ax1.set_xlabel('True HOMO (eV)', fontsize=12, fontweight='bold')
+    ax1.set_ylabel('Predicted HOMO (eV)', fontsize=12, fontweight='bold')
+    r2_stat = r2_score(targets, predictions)
+    ax1.set_title(f'EGNN Baseline - Epoch {epoch}\nMAE: {mae:.4f} eV, R²: {r2_stat:.4f}', 
+                  fontsize=14, fontweight='bold')
+    ax1.grid(True, alpha=0.3)
     
-    r2 = r2_score(targets, predictions)
+    # 誤差分布
+    ax2 = axes[1]
+    errors = predictions - targets
+    ax2.hist(errors, bins=50, alpha=0.7, edgecolor='black')
+    ax2.axvline(x=0, color='red', linestyle='--', linewidth=2)
+    ax2.set_xlabel('Prediction Error (eV)', fontsize=12, fontweight='bold')
+    ax2.set_ylabel('Frequency', fontsize=12, fontweight='bold')
+    ax2.set_title(f'Error Distribution\nMean: {errors.mean():.4f} eV, Std: {errors.std():.4f} eV', 
+                  fontsize=14, fontweight='bold')
+    ax2.grid(True, alpha=0.3)
     
-    textstr = f'Baseline EGNN\nEpoch: {epoch}\nMAE: {mae:.4f} eV\nR²: {r2:.4f}'
-    props = dict(boxstyle='round', facecolor='wheat', alpha=0.8)
-    plt.text(0.05, 0.95, textstr, transform=plt.gca().transAxes, fontsize=14,
-            verticalalignment='top', bbox=props)
-    
-    plt.xlabel('True HOMO (eV)', fontsize=14, fontweight='bold')
-    plt.ylabel('Predicted HOMO (eV)', fontsize=14, fontweight='bold')
-    plt.title(f'Baseline EGNN (No PFP) - Epoch {epoch}', fontsize=16, fontweight='bold')
-    plt.legend(fontsize=12)
-    plt.grid(True, alpha=0.3)
     plt.tight_layout()
+    plt.savefig(os.path.join(output_dir, f'homo_baseline_predictions_epoch_{epoch}.png'), dpi=200)
+    plt.close()
+
+
+def plot_training_history(history, output_dir):
+    """訓練履歴をプロット"""
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     
-    plt.savefig(os.path.join(output_dir, f'baseline_predictions_epoch_{epoch}.png'), dpi=200)
+    # MAE推移
+    ax1 = axes[0]
+    ax1.plot(history['train_maes'], label='Train MAE', linewidth=2)
+    ax1.plot(history['val_maes'], label='Val MAE', linewidth=2)
+    ax1.axhline(y=0.041, color='red', linestyle='--', linewidth=2, label='Paper EGNN (0.041 eV)')
+    ax1.set_xlabel('Epoch', fontsize=12, fontweight='bold')
+    ax1.set_ylabel('MAE (eV)', fontsize=12, fontweight='bold')
+    ax1.set_title('Training History (Baseline)', fontsize=14, fontweight='bold')
+    ax1.legend(fontsize=10)
+    ax1.grid(True, alpha=0.3)
+    
+    # Learning Rate推移
+    ax2 = axes[1]
+    ax2.plot(history['learning_rates'], linewidth=2, color='green')
+    ax2.set_xlabel('Epoch', fontsize=12, fontweight='bold')
+    ax2.set_ylabel('Learning Rate', fontsize=12, fontweight='bold')
+    ax2.set_title('Learning Rate Schedule', fontsize=14, fontweight='bold')
+    ax2.set_yscale('log')
+    ax2.grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.savefig(os.path.join(output_dir, 'training_history.png'), dpi=200)
     plt.close()
 
 
@@ -363,15 +540,18 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
 def main():
     # 絶対パス設定
     QM9_HOMO_DIR = "/home/users/uchiyama/QM9_HOMO_LUMO"
-    GRAPH_DIR = os.path.join(QM9_HOMO_DIR, "graphs_homo_qm9_B3LYP_baseline")
-    OUTPUT_DIR = "/home/users/uchiyama/QM9_HOMO/training_baseline_HOMO_egnn"
+    
+    # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
+    GRAPH_DIR =  "/home/users/uchiyama/QM9_HOMO/graphs_HOMO_qm9_B3LYP_baseline_perfect"
+    OUTPUT_DIR = os.path.join(QM9_HOMO_DIR, "training_baseline_HOMO_perfect_0113")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
     print("="*70)
-    print("QM9 B3LYP HOMO予測 - ベースラインEGNN（PFPなし）")
-    print("EGNN原著論文完全準拠（Cormorant split）")
+    print("QM9 B3LYP HOMO予測 - EGNN Baseline")
+    print("EGNN公式実装（PFPなし）+ カットオフ5Å + Early Stopping")
+    print("PFP版グラフからone-hot特徴のみを抽出して使用")
     print("="*70)
     print(f"Device: {device}")
     if torch.cuda.is_available():
@@ -385,23 +565,39 @@ def main():
     print(f"✓ Train: {len(train_graphs):,} molecules")
     print(f"✓ Val:   {len(val_graphs):,} molecules")
     
-    # DataLoader（論文準拠 batch_size=96）
+    # データ確認
+    sample = train_graphs[0]
+    print(f"\n📊 データ形状確認:")
+    print(f"  元のノード特徴: {sample.x.shape}")
+    print(f"  エッジ特徴: {sample.edge_attr.shape}")
+    print(f"  座標: {sample.pos.shape}")
+    print(f"  HOMO: {sample.y.shape}")
+    print(f"\n  → ベースラインでは原子番号のみを抽出してone-hot化 (5次元)")
+    
+    # DataLoader作成
+    print("\n🔹 データローダー作成中...")
     batch_size = 96
     train_loader = DataLoader(train_graphs, batch_size=batch_size, shuffle=True, num_workers=4)
     val_loader = DataLoader(val_graphs, batch_size=batch_size, shuffle=False, num_workers=4)
     
-    # モデル初期化（論文準拠）
+    # モデル初期化
     print("\n🔹 モデル初期化...")
-    model = BaselineEGNN(
-        input_dim=5,
-        hidden_dim=128,
-        num_layers=7
+    model = EGNN_Official(
+        in_node_nf=5,  # ★one-hot (H, C, N, O, F)
+        in_edge_nf=0,  # ★エッジ特徴なし
+        hidden_nf=128,
+        device=device,
+        act_fn=nn.SiLU(),
+        n_layers=7,
+        coords_weight=1.0,
+        attention=True,
+        node_attr=True
     ).to(device)
     
     num_params = sum(p.numel() for p in model.parameters())
     print(f"✓ Parameters: {num_params:,}")
     
-    # 最適化設定（論文準拠）
+    # Optimizer & Scheduler
     initial_lr = 5e-4
     optimizer = optim.Adam(model.parameters(), lr=initial_lr, weight_decay=1e-16)
     
@@ -412,24 +608,32 @@ def main():
         eta_min=1e-7
     )
     
+    # Early Stopping設定
+    patience = 10**9  # early stopping disabled: all reported runs trained 1,000 epochs (original value 500)
+    min_improvement = 0.0001  # 0.0001 eV
+    
     print(f"\n{'='*70}")
-    print("⚙️  EGNN原著論文準拠設定")
+    print("⚙️  EGNN公式実装準拠設定（Baseline: PFPなし）")
     print(f"{'='*70}")
-    print(f"  Epochs:        1000")
-    print(f"  Batch size:    96")
-    print(f"  Initial LR:    5e-4")
-    print(f"  Weight decay:  1e-16")
-    print(f"  Scheduler:     Cosine Annealing")
-    print(f"  Loss:          MSE")
+    print(f"  Target:        HOMO energy")
+    print(f"  Input:         5-dim one-hot (H,C,N,O,F) from PFP graph")
+    print(f"  Edge feat:     None")
     print(f"  Hidden dim:    128")
     print(f"  Layers:        7")
-    print(f"  Input:         5-dim one-hot (H,C,N,O,F)")
-    print(f"  Coord update:  Disabled")
-    print(f"  Target:        HOMO Energy")
+    print(f"  Attention:     True")
+    print(f"  Epochs:        {num_epochs}")
+    print(f"  Batch size:    {batch_size}")
+    print(f"  Initial LR:    {initial_lr}")
+    print(f"  Weight decay:  1e-16")
+    print(f"  Early Stop:    Patience={patience}, Min improvement={min_improvement} eV")
     print(f"{'='*70}")
     
-    # 訓練ループ
+    PAPER_MAE = 0.041
+    
     best_val_mae = float('inf')
+    best_epoch = 0
+    patience_counter = 0
+    
     history = {
         'train_losses': [],
         'train_maes': [],
@@ -445,8 +649,8 @@ def main():
         print(f"📊 Epoch {epoch+1}/{num_epochs}")
         print("-" * 70)
         
-        train_loss, train_mae = train_epoch(model, train_loader, optimizer, device)
-        val_mae, val_preds, val_targets = validate_epoch(model, val_loader, device)
+        train_loss, train_mae = train_epoch_official(model, train_loader, optimizer, device)
+        val_mae, val_preds, val_targets = validate_epoch_official(model, val_loader, device)
         
         current_lr = scheduler.step()
         
@@ -458,9 +662,11 @@ def main():
         print(f"  Train: Loss={train_loss:.4f}, MAE={train_mae:.4f} eV")
         print(f"  Val:   MAE={val_mae:.4f} eV  |  LR={current_lr:.6f}")
         
-        if val_mae < best_val_mae:
-            improvement = best_val_mae - val_mae
+        if val_mae < best_val_mae - min_improvement:
+            improvement = best_val_mae - val_mae if best_val_mae != float('inf') else 0
             best_val_mae = val_mae
+            best_epoch = epoch + 1
+            patience_counter = 0
             
             checkpoint = {
                 'epoch': epoch + 1,
@@ -469,113 +675,81 @@ def main():
                 'train_loss': train_loss,
                 'train_mae': train_mae,
                 'val_mae': val_mae,
-                'history': history,
-                'model_type': 'baseline_egnn',
-                'paper_compliant': True
+                'history': history
             }
             torch.save(checkpoint, os.path.join(OUTPUT_DIR, 'best_baseline_model.pth'))
             
             if epoch == 0:
                 print(f"  ⭐ Initial best: {val_mae:.4f} eV")
             else:
-                print(f"  ⭐ New best! Improved by {improvement:.4f} eV")
+                print(f"  ⭐ New best! Improved by {improvement:.4f} eV (Patience reset)")
             
-            if (epoch + 1) % 100 == 0:
+            if (epoch + 1) % 100 == 0 or epoch == 0:
                 plot_predictions(val_preds, val_targets, epoch + 1, val_mae, OUTPUT_DIR)
+        else:
+            patience_counter += 1
+            print(f"  ⏳ No improvement ({patience_counter}/{patience})")
+        
+        if patience_counter >= patience:
+            print(f"\n⚠️  Early stopping triggered at epoch {epoch+1}")
+            print(f"    Best Val MAE: {best_val_mae:.4f} eV (Epoch {best_epoch})")
+            break
         
         if (epoch + 1) % 100 == 0:
+            checkpoint = {
+                'epoch': epoch + 1,
+                'model_state_dict': model.state_dict(),
+                'optimizer_state_dict': optimizer.state_dict(),
+                'train_loss': train_loss,
+                'train_mae': train_mae,
+                'val_mae': val_mae,
+                'history': history
+            }
             torch.save(checkpoint, os.path.join(OUTPUT_DIR, f'checkpoint_epoch_{epoch+1}.pth'))
             print(f"  💾 Checkpoint saved")
         
         print()
     
-    # 結果保存
-    print("\n" + "="*70)
-    print("📊 Training Complete")
-    print("="*70)
-    print(f"Best Val MAE: {best_val_mae:.4f} eV")
-    print(f"Paper EGNN MAE (HOMO): 0.041 eV")
+    # 訓練履歴プロット
+    plot_training_history(history, OUTPUT_DIR)
     
-    # 履歴プロット
-    fig, axes = plt.subplots(2, 2, figsize=(16, 12))
-    
-    ax1 = axes[0, 0]
-    ax1.plot(history['train_maes'], label='Train MAE', linewidth=2)
-    ax1.plot(history['val_maes'], label='Val MAE', linewidth=2)
-    ax1.axhline(y=0.041, color='red', linestyle='--', linewidth=2, label='Paper EGNN (0.041 eV)')
-    ax1.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax1.set_ylabel('MAE (eV)', fontsize=12, fontweight='bold')
-    ax1.set_title('Baseline EGNN - MAE', fontsize=14, fontweight='bold')
-    ax1.legend(fontsize=10)
-    ax1.grid(True, alpha=0.3)
-    
-    ax2 = axes[0, 1]
-    ax2.plot(history['train_losses'], label='Train Loss', linewidth=2, color='orange')
-    ax2.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax2.set_ylabel('Loss', fontsize=12, fontweight='bold')
-    ax2.set_title('Training Loss', fontsize=14, fontweight='bold')
-    ax2.legend(fontsize=10)
-    ax2.grid(True, alpha=0.3)
-    
-    ax3 = axes[1, 0]
-    ax3.plot(history['learning_rates'], linewidth=2, color='green')
-    ax3.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax3.set_ylabel('Learning Rate', fontsize=12, fontweight='bold')
-    ax3.set_title('LR Schedule (Cosine)', fontsize=14, fontweight='bold')
-    ax3.set_yscale('log')
-    ax3.grid(True, alpha=0.3)
-    
-    from sklearn.metrics import r2_score
-    ax4 = axes[1, 1]
-    ax4.scatter(val_targets, val_preds, alpha=0.4, s=15, edgecolors='none')
-    min_val = min(val_targets.min(), val_preds.min())
-    max_val = max(val_targets.max(), val_preds.max())
-    ax4.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
-    r2 = r2_score(val_targets, val_preds)
-    ax4.set_xlabel('True HOMO (eV)', fontsize=12, fontweight='bold')
-    ax4.set_ylabel('Predicted HOMO (eV)', fontsize=12, fontweight='bold')
-    ax4.set_title(f'Baseline Results (MAE: {best_val_mae:.4f} eV, R²: {r2:.4f})', 
-                fontsize=14, fontweight='bold')
-    ax4.grid(True, alpha=0.3)
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(OUTPUT_DIR, 'training_history_baseline.png'), dpi=200)
-    plt.close()
-    
-    # 統計保存
-    stats = {
+    # 最終結果保存
+    results = {
         'dataset': 'QM9',
         'functional': 'B3LYP/6-31G(2df,p)',
         'target': 'HOMO_energy',
-        'model_version': 'baseline_egnn_no_pfp',
-        'paper_compliant': True,
-        'reference': 'EGNN (Satorras et al., 2021) - Cormorant split',
-        'training': {
-            'best_val_mae': float(best_val_mae),
-            'paper_egnn_mae': 0.041,
-            'unit': 'eV',
-            'epochs_trained': epoch + 1,
-            'num_parameters': num_params,
-            'batch_size': batch_size,
-            'initial_lr': initial_lr
-        },
-        'model_config': {
-            'input_features': '5-dim one-hot (H,C,N,O,F)',
+        'model_version': 'egnn_baseline_from_pfp_graph',
+        'best_val_mae': float(best_val_mae),
+        'best_epoch': best_epoch,
+        'total_epochs_trained': epoch + 1,
+        'early_stopped': patience_counter >= patience,
+        'paper_egnn_mae': PAPER_MAE,
+        'num_params': num_params,
+        'config': {
+            'input': '5-dim one-hot (H,C,N,O,F)',
+            'edge_feat': 'None',
             'hidden_dim': 128,
             'num_layers': 7,
-            'coord_update': False,
-            'edge_inference': True
+            'batch_size': batch_size,
+            'initial_lr': initial_lr,
+            'weight_decay': 1e-16,
+            'num_epochs': num_epochs,
+            'patience': patience,
+            'min_improvement': min_improvement
         },
         'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     }
     
-    with open(os.path.join(OUTPUT_DIR, 'training_stats_baseline.json'), 'w') as f:
-        json.dump(stats, f, indent=2)
+    with open(os.path.join(OUTPUT_DIR, 'training_results.json'), 'w') as f:
+        json.dump(results, f, indent=2)
     
-    print(f"\n{'='*70}")
-    print("🎉 Baseline Training Complete!")
-    print(f"{'='*70}")
-    print(f"Output: {OUTPUT_DIR}")
+    print("\n" + "="*70)
+    print("📊 Training Complete")
+    print("="*70)
+    print(f"Best Val MAE: {best_val_mae:.4f} eV (Epoch {best_epoch})")
+    print(f"Total Epochs: {epoch + 1}/{num_epochs}")
+    print(f"Paper EGNN MAE: {PAPER_MAE} eV")
+    print(f"Results saved to: {OUTPUT_DIR}")
     print(f"{'='*70}\n")
 
 

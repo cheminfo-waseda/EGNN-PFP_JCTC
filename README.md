@@ -6,7 +6,7 @@ This repository contains the code and trained models for **EGNN-PFP**, an E(n)-e
 
 > R. Uchiyama, Y. Nakajima, Y. Tanaka, J. Seino, *Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction*, [arXiv:2602.03046](https://arxiv.org/abs/2602.03046) (submitted to *J. Chem. Theory Comput.*).
 
-Compared with the arXiv preprint, this version replaces the transition-metal-complex benchmark **tmQM (5 targets)** with **tmQMg (8 targets)** and adds a comparison with the u-NatQ / d-NatQ reference models of the tmQMg paper. The QM9 part is unchanged.
+Compared with the arXiv preprint, this version replaces the transition-metal-complex benchmark **tmQM (5 targets)** with **tmQMg (8 targets)** and adds a comparison with the u-NatQ / d-NatQ reference models of the tmQMg paper. For QM9, all 24 models were retrained under unified settings (batch 96, learning rate 5×10⁻⁴, 1,000 epochs without early stopping), and test-set MAEs are reported.
 
 ## Repository layout
 
@@ -31,7 +31,7 @@ For every molecule a graph is built from its 3D structure and fed to an EGNN. Th
 The four geometric node features computed in the code are: distance to the geometric centre of the molecule, distance to the nearest atom, mean distance to all other atoms, and the number of atoms within 3.0 Å.
 
 - **Coordinate updates are disabled** in all models (atom positions are used as given).
-- QM9: 7 EGNN layers, hidden dim 128, sum pooling, 1,000 epochs.
+- QM9: 7 EGNN layers, hidden dim 128, sum pooling, batch size 96, learning rate 5×10⁻⁴, 1,000 epochs without early stopping (the epoch with the lowest validation MAE is kept). Targets of the size-dependent properties (α, ⟨R²⟩, ZPVE, U₀, U, H, G, C_v) are MAD-normalized; μ, ε_HOMO, ε_LUMO and Δε are not.
 - tmQMg: 7 EGNN layers, hidden dim 128, two-stage readout (node decoder → pooling → graph decoder; sum pooling for μ and α, mean pooling otherwise), batch size 96, 500 epochs.
 
 Per-target details are given in each folder's README.
@@ -53,22 +53,22 @@ Per-target details are given in each folder's README.
 
 u-NatQ / d-NatQ are the Gilmer-MPNN models of the tmQMg paper ([Kneiding et al., *Digital Discovery* 2023](https://doi.org/10.1039/D2DD00129B)), retrained by us with the original code on **the same train/validation/test split** as EGNN / EGNN-PFP. See [`Metal_complex/results/natq_comparison_20260724.md`](./Metal_complex/results/natq_comparison_20260724.md).
 
-### QM9 (test MAE, from arXiv:2602.03046 Table 3)
+### QM9 (test MAE, n = 12,985)
 
 | Target | Unit | EGNN | EGNN-PFP |
 |---|---|---:|---:|
-| μ | D | 0.029 | **0.022** |
-| α | Bohr³ | 0.061 | **0.060** |
-| ε_HOMO | meV | 28.2 | **22.4** |
-| ε_LUMO | meV | 23 | **21.0** |
-| Δε | meV | 47.6 | **40.4** |
-| ⟨R²⟩ | Bohr² | **0.105** | 0.168 |
-| ZPVE | meV | 1.58 | **1.33** |
-| U₀ | meV | 13.6 | **9.7** |
-| U | meV | 12.9 | **10.1** |
-| H | meV | 11.3 | **10.5** |
-| G | meV | 10.8 | **10.5** |
-| C_v | cal/mol·K | 0.033 | **0.027** |
+| μ | D | 0.0285 | **0.0216** |
+| α | Bohr³ | 0.0610 | **0.0607** |
+| ε_HOMO | meV | 28.3 | **22.7** |
+| ε_LUMO | meV | 22.7 | **21.2** |
+| Δε | meV | 47.9 | **37.7** |
+| ⟨R²⟩ | Bohr² | **0.0651** | 0.165 |
+| ZPVE | meV | 1.61 | **1.33** |
+| U₀ | meV | 11.0 | **9.64** |
+| U | meV | 10.9 | **9.71** |
+| H | meV | 11.4 | **9.52** |
+| G | meV | 11.8 | **9.79** |
+| C_v | cal/mol·K | 0.0322 | **0.0269** |
 
 ## Reproducing the results
 
@@ -76,14 +76,17 @@ u-NatQ / d-NatQ are the Gilmer-MPNN models of the tmQMg paper ([Kneiding et al.,
 
 The scripts were run with:
 
-| Package | Version |
-|---|---|
-| Python | 3.10 |
-| PyTorch | 2.0.1 (CUDA 11.7) |
-| PyTorch Geometric | 2.6.1 |
-| torch-scatter | 2.1.2 |
-| NumPy / pandas / scikit-learn | 1.26 / 2.3 / 1.7 |
-| matplotlib, tqdm | — |
+| Package | QM9 | tmQMg |
+|---|---|---|
+| Python | 3.10.18 | 3.10.20 |
+| PyTorch | 2.0.1 (CUDA 11.7) | 2.3.1 (CUDA 12.1) |
+| PyTorch Geometric | 2.6.1 | 2.8.0 |
+| torch-scatter | 2.1.2 | 2.1.2 |
+| NumPy | 1.26.4 | 2.2.6 |
+| pandas / scikit-learn | 2.3.3 / 1.7.2 | 2.3.3 / 1.7.2 |
+| matplotlib, tqdm | — | — |
+
+GPUs: NVIDIA Tesla V100 (16/32 GB) and GeForce RTX 4080 SUPER.
 
 ### 2. Data
 

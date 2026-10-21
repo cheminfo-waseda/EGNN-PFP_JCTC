@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 
 """
-QM9 B3LYP Cv (Heat capacity at 298.15K) 予測 - ベースラインEGNN
-EGNN公式実装の忠実な再現（PFP記述子なし）
+QM9 B3LYP Cv (Heat Capacity at 298.15K) 予測 - EGNN Baseline
+EGNN公式実装の忠実な再現（PFPなし）+ ターゲット標準化
+PFP版グラフからone-hot特徴のみを抽出して使用
 単位: cal/(mol·K)
 """
 
@@ -140,25 +141,24 @@ class E_GCL_mask(nn.Module):
         edge_feat = self.edge_model(h[row], h[col], radial, edge_attr)
         edge_feat = edge_feat * edge_mask
         
-        # 座標更新は無効化
         h, agg = self.node_model(h, edge_index, edge_feat, node_attr)
         
         return h, coord, edge_attr
 
 
 # =============================================
-# Baseline EGNN公式実装
+# EGNN公式実装（Baseline）
 # =============================================
 
-class BaselineEGNN_Official(nn.Module):
+class EGNN_Official(nn.Module):
     """
-    ベースラインEGNN公式実装
-    QM9 Cv予測用（PFPなし）
+    EGNN公式実装の忠実な再現（Baseline: PFPなし）
+    QM9 Cv予測用
     """
     def __init__(self, in_node_nf, in_edge_nf, hidden_nf, device='cpu', 
                  act_fn=nn.SiLU(), n_layers=7, coords_weight=1.0, 
                  attention=False, node_attr=True):
-        super(BaselineEGNN_Official, self).__init__()
+        super(EGNN_Official, self).__init__()
         
         self.hidden_nf = hidden_nf
         self.device = device
@@ -208,10 +208,10 @@ class BaselineEGNN_Official(nn.Module):
     def forward(self, h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes):
         """
         Args:
-            h0: ノード特徴（5次元 one-hot） [total_nodes, 5]
+            h0: ノード特徴 [total_nodes, in_node_nf]
             x: 座標 [total_nodes, 3]
             edges: エッジインデックス [2, num_edges]
-            edge_attr: エッジ特徴 [num_edges, in_edge_nf] (None可)
+            edge_attr: エッジ特徴 [num_edges, in_edge_nf]
             node_mask: ノードマスク [total_nodes, 1]
             edge_mask: エッジマスク [num_edges, 1]
             n_nodes: グラフあたりのノード数
@@ -244,18 +244,27 @@ class BaselineEGNN_Official(nn.Module):
 
 
 # =============================================
-# データ前処理（公式実装形式に変換）
+# データ前処理（公式実装形式に変換・Baseline用）
 # =============================================
 
 def create_atom_onehot(batch, device):
-    """原子番号からone-hot特徴を作成（H, C, N, O, F）"""
-    # PFP特徴から原子番号を抽出
-    if batch.x.size(1) == 5:
-        # すでにone-hotの場合
-        return batch.x
-    else:
-        # PFP特徴から原子番号を抽出
-        atomic_nums = batch.x[:, 256].long()  # 257番目の特徴が原子番号
+    """
+    原子番号からone-hot特徴を作成（H, C, N, O, F）
+    PFP特徴が含まれている場合は、原子番号部分のみを抽出
+    """
+    node_features = batch.x
+    
+    # ノード特徴の次元数で判定
+    if node_features.size(1) == 5:
+        # すでにone-hotの場合（ベースライン用グラフ）
+        return node_features.to(device)
+    
+    elif node_features.size(1) == 261:
+        # PFP版グラフ（256 PFP + 1 atomic_num + 4 geometric）
+        # 257番目（index 256）が原子番号
+        atomic_nums = node_features[:, 256].long()
+        
+        # one-hot特徴を作成
         features = torch.zeros(atomic_nums.size(0), 5, device=device)
         
         # H=1, C=6, N=7, O=8, F=9 -> one-hot index
@@ -264,36 +273,39 @@ def create_atom_onehot(batch, device):
             z_val = z.item()
             if z_val in atom_map:
                 features[i, atom_map[z_val]] = 1
+            else:
+                # 未知の原子番号はHとして扱う
+                features[i, 0] = 1
         
         return features
+    
+    else:
+        raise ValueError(f"Unexpected node feature dimension: {node_features.size(1)}")
 
 
 def prepare_batch_official_baseline(batch, device):
     """
     PyG形式のバッチを公式EGNN形式に変換（ベースライン用）
+    PFP版グラフからもone-hot特徴のみを抽出可能
     """
     batch_size = batch.batch.max().item() + 1
     max_nodes = 0
     
-    # 各グラフのノード数を計算
     node_counts = []
     for i in range(batch_size):
         mask = (batch.batch == i)
         node_counts.append(mask.sum().item())
         max_nodes = max(max_nodes, mask.sum().item())
     
-    # パディング後のデータを準備
     total_nodes = batch_size * max_nodes
     
-    # one-hot特徴を作成（既にdevice上にある）
+    # ★one-hot特徴を作成（PFP版からも抽出可能）
     atom_features = create_atom_onehot(batch, device)
     
-    # ノード特徴のパディング
-    h0 = torch.zeros(total_nodes, 5, device=device)  # 5-dim one-hot
+    h0 = torch.zeros(total_nodes, 5, device=device)
     x = torch.zeros(total_nodes, 3, device=device)
     node_mask = torch.zeros(total_nodes, 1, device=device)
     
-    offset = 0
     for i, n_nodes in enumerate(node_counts):
         mask = (batch.batch == i)
         start_idx = i * max_nodes
@@ -301,10 +313,7 @@ def prepare_batch_official_baseline(batch, device):
         h0[start_idx:start_idx + n_nodes] = atom_features[mask]
         x[start_idx:start_idx + n_nodes] = batch.pos[mask].to(device)
         node_mask[start_idx:start_idx + n_nodes] = 1.0
-        
-        offset += n_nodes
     
-    # エッジインデックスとエッジマスクの作成
     edges_list = []
     edge_mask_list = []
     
@@ -312,14 +321,12 @@ def prepare_batch_official_baseline(batch, device):
         graph_mask = (batch.batch == i)
         graph_nodes = graph_mask.nonzero(as_tuple=True)[0]
         
-        # このグラフのエッジを抽出
         edge_mask_graph = (graph_mask[batch.edge_index[0]] & 
                           graph_mask[batch.edge_index[1]])
         
         if edge_mask_graph.sum() > 0:
             graph_edges = batch.edge_index[:, edge_mask_graph]
             
-            # ノードインデックスを再マッピング
             old_to_new = torch.zeros(batch.x.size(0), dtype=torch.long, device=device)
             old_to_new[graph_nodes] = torch.arange(len(graph_nodes), device=device) + i * max_nodes
             
@@ -335,7 +342,7 @@ def prepare_batch_official_baseline(batch, device):
         edges = torch.zeros(2, 0, dtype=torch.long, device=device)
         edge_mask = torch.zeros(0, 1, device=device)
     
-    # ベースラインではエッジ特徴なし
+    # ★ベースラインではエッジ特徴なし（距離は座標から計算される）
     edge_attr = None
     
     return h0, x, edges, edge_attr, node_mask, edge_mask, max_nodes, batch.y.to(device)
@@ -369,31 +376,59 @@ class CosineAnnealingScheduler:
 
 
 # =============================================
-# Cv用訓練・評価関数（標準化なし）
+# ターゲット標準化用の関数
 # =============================================
 
-def train_epoch_cv(model, loader, optimizer, device):
-    """Cv用訓練（標準化なし）"""
+def compute_mean_mad(loader, device):
+    """訓練データからmeanとMADを計算（EGNN原著準拠）"""
+    all_targets = []
+    
+    print("  Collecting Cv target values...")
+    for batch in loader:
+        all_targets.append(batch.y.numpy())
+    
+    all_targets = np.concatenate(all_targets)
+    mean = all_targets.mean()
+    mad = np.abs(all_targets - mean).mean()
+    
+    print(f"  Cv Target statistics:")
+    print(f"    Mean: {mean:.4f} cal/(mol·K)")
+    print(f"    MAD:  {mad:.4f} cal/(mol·K)")
+    print(f"    Min:  {all_targets.min():.4f} cal/(mol·K)")
+    print(f"    Max:  {all_targets.max():.4f} cal/(mol·K)")
+    
+    return mean, mad
+
+
+# =============================================
+# 訓練・評価関数（公式実装形式）
+# =============================================
+
+def train_epoch_official(model, loader, optimizer, device, mean, mad):
+    """公式実装形式での訓練"""
     model.train()
     total_loss = 0
     total_mae = 0
     num_samples = 0
     
     for batch in tqdm(loader, desc="Training", leave=False):
+        batch = batch.to(device)
+        
         h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
             prepare_batch_official_baseline(batch, device)
         
         optimizer.zero_grad()
-        
         pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
         
-        loss = nn.MSELoss()(pred, target)
-        mae = torch.abs(pred - target).mean()
+        target_normalized = (target - mean) / mad
+        loss = nn.MSELoss()(pred, target_normalized)
         
-        # NaN/Infチェック
         if torch.isnan(loss) or torch.isinf(loss):
             print(f"\n⚠️  Warning: NaN/Inf loss detected, skipping batch")
             continue
+        
+        pred_original = pred * mad + mean
+        mae = torch.abs(pred_original - target).mean()
         
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
@@ -410,8 +445,8 @@ def train_epoch_cv(model, loader, optimizer, device):
     return total_loss / num_samples, total_mae / num_samples
 
 
-def validate_epoch_cv(model, loader, device):
-    """Cv用検証（標準化なし）"""
+def validate_epoch_official(model, loader, device, mean, mad):
+    """公式実装形式での検証"""
     model.eval()
     total_mae = 0
     num_samples = 0
@@ -421,23 +456,25 @@ def validate_epoch_cv(model, loader, device):
     
     with torch.no_grad():
         for batch in tqdm(loader, desc="Validation", leave=False):
+            batch = batch.to(device)
+            
             h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
                 prepare_batch_official_baseline(batch, device)
             
             pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
             
-            # NaNチェック
             if torch.isnan(pred).any() or torch.isinf(pred).any():
                 print(f"\n⚠️  Warning: NaN/Inf detected in predictions!")
                 continue
             
-            mae = torch.abs(pred - target).mean()
+            pred_original = pred * mad + mean
+            mae = torch.abs(pred_original - target).mean()
             
             if not torch.isnan(mae) and not torch.isinf(mae):
                 total_mae += mae.item() * len(target)
                 num_samples += len(target)
                 
-                all_preds.append(pred.cpu().numpy())
+                all_preds.append(pred_original.cpu().numpy())
                 all_targets.append(target.cpu().numpy())
     
     if num_samples == 0:
@@ -449,11 +486,10 @@ def validate_epoch_cv(model, loader, device):
     return total_mae / num_samples, all_preds, all_targets
 
 
-def plot_predictions_cv(predictions, targets, epoch, mae, output_dir):
-    """Cv予測結果をプロット"""
+def plot_predictions(predictions, targets, epoch, mae, output_dir):
+    """予測結果をプロット"""
     from sklearn.metrics import r2_score
     
-    # NaNチェック
     valid_mask = ~(np.isnan(predictions) | np.isnan(targets) | 
                    np.isinf(predictions) | np.isinf(targets))
     
@@ -466,32 +502,30 @@ def plot_predictions_cv(predictions, targets, epoch, mae, output_dir):
     
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     
-    # 散布図
     ax1 = axes[0]
     ax1.scatter(targets, predictions, alpha=0.4, s=20, edgecolors='none')
     min_val = min(targets.min(), predictions.min())
     max_val = max(targets.max(), predictions.max())
     ax1.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
-    ax1.set_xlabel('True Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
-    ax1.set_ylabel('Predicted Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
+    ax1.set_xlabel('True Cv [cal/(mol·K)]', fontsize=12, fontweight='bold')
+    ax1.set_ylabel('Predicted Cv [cal/(mol·K)]', fontsize=12, fontweight='bold')
     r2_stat = r2_score(targets, predictions)
-    ax1.set_title(f'Baseline EGNN (Official) - Epoch {epoch}\nMAE: {mae:.4f} cal/(mol·K), R²: {r2_stat:.4f}', 
+    ax1.set_title(f'EGNN Baseline - Epoch {epoch}\nMAE: {mae:.4f} cal/(mol·K), R²: {r2_stat:.4f}', 
                   fontsize=14, fontweight='bold')
     ax1.grid(True, alpha=0.3)
     
-    # 誤差分布
     ax2 = axes[1]
     errors = predictions - targets
     ax2.hist(errors, bins=50, alpha=0.7, edgecolor='black')
     ax2.axvline(x=0, color='red', linestyle='--', linewidth=2)
-    ax2.set_xlabel('Prediction Error (cal/(mol·K))', fontsize=12, fontweight='bold')
+    ax2.set_xlabel('Prediction Error [cal/(mol·K)]', fontsize=12, fontweight='bold')
     ax2.set_ylabel('Frequency', fontsize=12, fontweight='bold')
-    ax2.set_title(f'Error Distribution\nMean: {errors.mean():.4f}, Std: {errors.std():.4f}', 
+    ax2.set_title(f'Error Distribution\nMean: {errors.mean():.4f} cal/(mol·K), Std: {errors.std():.4f} cal/(mol·K)', 
                   fontsize=14, fontweight='bold')
     ax2.grid(True, alpha=0.3)
     
     plt.tight_layout()
-    plt.savefig(os.path.join(output_dir, f'cv_baseline_official_predictions_epoch_{epoch}.png'), dpi=200)
+    plt.savefig(os.path.join(output_dir, f'Cv_baseline_predictions_epoch_{epoch}.png'), dpi=200)
     plt.close()
 
 
@@ -500,24 +534,25 @@ def plot_predictions_cv(predictions, targets, epoch, mae, output_dir):
 # =============================================
 
 def main():
-    # パス設定
-    QM9_CV_DIR = "/home/users/uchiyama/QM9_Cv"
-    GRAPH_DIR = os.path.join(QM9_CV_DIR, "graphs_Cv_qm9_B3LYP_baseline_v2")
-    OUTPUT_DIR = os.path.join(QM9_CV_DIR, "training_baseline_Cv_egnn_1216")
+    QM9_DIR = "/home/users/uchiyama/QM9_Cv"
+    
+    # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
+    GRAPH_DIR = "/home/users/uchiyama/QM9_Cv/graphs_Cv_qm9_B3LYP_baseline_perfect"
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_Cv/training_baseline_Cv_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
     print("="*70)
-    print("QM9 B3LYP Cv (Heat capacity at 298.15K) 予測 - ベースラインEGNN")
-    print("EGNN公式実装の忠実な再現（PFP記述子なし）")
+    print("QM9 B3LYP Cv (Heat Capacity at 298.15K) 予測 - EGNN Baseline")
+    print("EGNN公式実装（PFPなし）+ カットオフ5Å + ターゲット標準化")
+    print("PFP版グラフからone-hot特徴のみを抽出して使用")
     print("単位: cal/(mol·K)")
     print("="*70)
     print(f"Device: {device}")
     if torch.cuda.is_available():
         print(f"GPU: {torch.cuda.get_device_name(0)}")
     
-    # データ読み込み
     print("\n🔹 データ読み込み中...")
     train_graphs = torch.load(os.path.join(GRAPH_DIR, "train_graphs.pt"), weights_only=False)
     val_graphs = torch.load(os.path.join(GRAPH_DIR, "val_graphs.pt"), weights_only=False)
@@ -527,34 +562,39 @@ def main():
     
     sample = train_graphs[0]
     print(f"\n📊 データ形状確認:")
-    print(f"  ノード特徴: {sample.x.shape}")
+    print(f"  元のノード特徴: {sample.x.shape}")
+    print(f"  エッジ特徴: {sample.edge_attr.shape}")
     print(f"  座標: {sample.pos.shape}")
     print(f"  Cv: {sample.y.shape}")
+    print(f"\n  → ベースラインでは原子番号のみを抽出してone-hot化 (5次元)")
     
-    # 訓練用ローダー作成
+    print("\n🔹 ターゲット標準化の統計量を計算中...")
+    stats_loader = DataLoader(train_graphs, batch_size=96, shuffle=False, num_workers=0)
+    mean, mad = compute_mean_mad(stats_loader, device)
+    mean = torch.tensor(mean, dtype=torch.float32, device=device)
+    mad = torch.tensor(mad, dtype=torch.float32, device=device)
+    
     print("\n🔹 データローダー作成中...")
-    batch_size = 32
+    batch_size = 96  # changed from 32 (bs96 unification test, 2026-09-30)
     train_loader = DataLoader(train_graphs, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_graphs, batch_size=batch_size, shuffle=False, num_workers=0)
     
-    # モデル初期化
     print("\n🔹 モデル初期化...")
-    model = BaselineEGNN_Official(
-        in_node_nf=5,
-        in_edge_nf=0,
+    model = EGNN_Official(
+        in_node_nf=5,  # ★one-hot (H, C, N, O, F)
+        in_edge_nf=0,  # ★エッジ特徴なし
         hidden_nf=128,
         device=device,
         act_fn=nn.SiLU(),
         n_layers=7,
         coords_weight=1.0,
-        attention=False,
+        attention=True,
         node_attr=True
     ).to(device)
     
     num_params = sum(p.numel() for p in model.parameters())
     print(f"✓ Parameters: {num_params:,}")
     
-    # オプティマイザとスケジューラ（準拠版）
     initial_lr = 5e-4
     optimizer = optim.Adam(model.parameters(), lr=initial_lr, weight_decay=1e-8)
     
@@ -566,30 +606,23 @@ def main():
     )
     
     print(f"\n{'='*70}")
-    print("⚙️  EGNN公式実装準拠設定（ベースライン）")
+    print("⚙️  EGNN公式実装準拠設定（Baseline: PFPなし）")
     print(f"{'='*70}")
-    print(f"  Target:        Cv (Heat capacity at 298.15K)")
+    print(f"  Target:        Cv (Heat Capacity at 298.15K)")
+    print(f"  Unit:          cal/(mol·K)")
+    print(f"  Input:         5-dim one-hot (H,C,N,O,F) from PFP graph")
+    print(f"  Edge feat:     None")
+    print(f"  Hidden dim:    128")
+    print(f"  Layers:        7")
+    print(f"  Attention:     True")
     print(f"  Epochs:        {num_epochs}")
     print(f"  Batch size:    {batch_size}")
     print(f"  Initial LR:    {initial_lr}")
     print(f"  Weight decay:  1e-8")
-    print(f"  Scheduler:     Cosine Annealing")
-    print(f"  Loss:          MSE")
-    print(f"  Hidden dim:    128")
-    print(f"  Layers:        7")
-    print(f"  Input:         5-dim one-hot (H,C,N,O,F)")
-    print(f"  Edge feat:     None")
-    print(f"  Coord update:  Disabled")
-    print(f"  Residual:      True")
-    print(f"  Attention:     False")
-    print(f"  Node attr:     True")
-    print(f"  PFP:           Disabled")
-    print(f"  Unit:          cal/(mol·K)")
-    print(f"  Grad clip:     1.0")
+    print(f"  Pooling:       Sum (Extensive property)")
     print(f"{'='*70}")
     
-    # EGNN論文のCv MAE
-    PAPER_MAE_CV = 0.026  # cal/(mol·K)
+    PAPER_MAE = 0.026  # cal/(mol·K) - EGNN論文の値
     
     best_val_mae = float('inf')
     history = {
@@ -600,20 +633,19 @@ def main():
     }
     
     print(f"\n{'='*70}")
-    print("🚀 Starting Training (Baseline EGNN - Cv)")
+    print("🚀 Starting Training")
     print(f"{'='*70}\n")
     
-    # Early stopping
-    patience = 100
+    patience = 10**9  # early stopping disabled (original 700)
     patience_counter = 0
-    min_improvement = 0.001  # cal/(mol·K)
+    min_improvement = 0.001
     
     for epoch in range(num_epochs):
         print(f"📊 Epoch {epoch+1}/{num_epochs}")
         print("-" * 70)
         
-        train_loss, train_mae = train_epoch_cv(model, train_loader, optimizer, device)
-        val_mae, val_preds, val_targets = validate_epoch_cv(model, val_loader, device)
+        train_loss, train_mae = train_epoch_official(model, train_loader, optimizer, device, mean, mad)
+        val_mae, val_preds, val_targets = validate_epoch_official(model, val_loader, device, mean, mad)
         
         current_lr = scheduler.step()
         
@@ -638,11 +670,10 @@ def main():
                 'train_mae': train_mae,
                 'val_mae': val_mae,
                 'history': history,
-                'model_type': 'baseline_egnn_official',
-                'official_implementation': True,
-                'unit': 'cal/(mol·K)'
+                'mean': mean.item(),
+                'mad': mad.item()
             }
-            torch.save(checkpoint, os.path.join(OUTPUT_DIR, 'best_cv_baseline_official_model.pth'))
+            torch.save(checkpoint, os.path.join(OUTPUT_DIR, 'best_baseline_model.pth'))
             
             if epoch == 0:
                 print(f"  ⭐ Initial best: {val_mae:.4f} cal/(mol·K)")
@@ -650,7 +681,7 @@ def main():
                 print(f"  ⭐ New best! Improved by {improvement:.4f} cal/(mol·K)")
             
             if (epoch + 1) % 100 == 0:
-                plot_predictions_cv(val_preds, val_targets, epoch + 1, val_mae, OUTPUT_DIR)
+                plot_predictions(val_preds, val_targets, epoch + 1, val_mae, OUTPUT_DIR)
         else:
             patience_counter += 1
         
@@ -659,136 +690,16 @@ def main():
             break
         
         if (epoch + 1) % 100 == 0:
-            checkpoint = {
-                'epoch': epoch + 1,
-                'model_state_dict': model.state_dict(),
-                'optimizer_state_dict': optimizer.state_dict(),
-                'train_loss': train_loss,
-                'train_mae': train_mae,
-                'val_mae': val_mae,
-                'history': history,
-                'model_type': 'baseline_egnn_official',
-                'official_implementation': True,
-                'unit': 'cal/(mol·K)'
-            }
             torch.save(checkpoint, os.path.join(OUTPUT_DIR, f'checkpoint_epoch_{epoch+1}.pth'))
             print(f"  💾 Checkpoint saved")
         
         print()
     
-    # 訓練完了
     print("\n" + "="*70)
-    print("📊 Training Complete (Baseline - Cv)")
+    print("📊 Training Complete")
     print("="*70)
     print(f"Best Val MAE: {best_val_mae:.4f} cal/(mol·K)")
-    print(f"Paper EGNN MAE (Cv): {PAPER_MAE_CV:.4f} cal/(mol·K)")
-    
-    improvement_ratio = (PAPER_MAE_CV - best_val_mae) / PAPER_MAE_CV * 100
-    if improvement_ratio > 0:
-        print(f"Improvement over paper: {improvement_ratio:.1f}%")
-    else:
-        print(f"Difference from paper: {abs(improvement_ratio):.1f}%")
-    
-    # 履歴プロット
-    fig, axes = plt.subplots(2, 2, figsize=(16, 12))
-    
-    # MAE
-    ax1 = axes[0, 0]
-    ax1.plot(history['train_maes'], label='Train MAE', linewidth=2)
-    ax1.plot(history['val_maes'], label='Val MAE', linewidth=2)
-    ax1.axhline(y=PAPER_MAE_CV, color='red', linestyle='--', linewidth=2, 
-                label=f'Paper EGNN ({PAPER_MAE_CV:.4f} cal/(mol·K))')
-    ax1.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax1.set_ylabel('MAE (cal/(mol·K))', fontsize=12, fontweight='bold')
-    ax1.set_title('Baseline EGNN (Official) - MAE (Cv)', fontsize=14, fontweight='bold')
-    ax1.legend(fontsize=10)
-    ax1.grid(True, alpha=0.3)
-    
-    # Loss
-    ax2 = axes[0, 1]
-    ax2.plot(history['train_losses'], label='Train Loss', linewidth=2, color='orange')
-    ax2.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax2.set_ylabel('Loss', fontsize=12, fontweight='bold')
-    ax2.set_title('Training Loss', fontsize=14, fontweight='bold')
-    ax2.legend(fontsize=10)
-    ax2.grid(True, alpha=0.3)
-    
-    # Learning Rate
-    ax3 = axes[1, 0]
-    ax3.plot(history['learning_rates'], linewidth=2, color='green')
-    ax3.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax3.set_ylabel('Learning Rate', fontsize=12, fontweight='bold')
-    ax3.set_title('LR Schedule (Cosine)', fontsize=14, fontweight='bold')
-    ax3.set_yscale('log')
-    ax3.grid(True, alpha=0.3)
-    
-    # 散布図
-    ax4 = axes[1, 1]
-    if len(val_preds) > 0 and len(val_targets) > 0:
-        from sklearn.metrics import r2_score
-        ax4.scatter(val_targets, val_preds, alpha=0.4, s=15, edgecolors='none')
-        min_val = min(val_targets.min(), val_preds.min())
-        max_val = max(val_targets.max(), val_preds.max())
-        ax4.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
-        r2_val = r2_score(val_targets, val_preds)
-        ax4.set_xlabel('True Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
-        ax4.set_ylabel('Predicted Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
-        ax4.set_title(f'Baseline Official Results (MAE: {best_val_mae:.4f} cal/(mol·K), R²: {r2_val:.4f})', 
-                    fontsize=14, fontweight='bold')
-        ax4.grid(True, alpha=0.3)
-    else:
-        ax4.text(0.5, 0.5, 'No validation data available', 
-                 ha='center', va='center', fontsize=14)
-        ax4.set_xlabel('True Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
-        ax4.set_ylabel('Predicted Cv (cal/(mol·K))', fontsize=12, fontweight='bold')
-        ax4.set_title('Baseline Official Results', fontsize=14, fontweight='bold')
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(OUTPUT_DIR, 'training_history_cv_baseline_official.png'), dpi=200)
-    plt.close()
-    
-    # 統計情報を保存
-    stats = {
-        'dataset': 'QM9',
-        'functional': 'B3LYP/6-31G(2df,p)',
-        'target': 'Cv (Heat capacity at 298.15K)',
-        'model_version': 'baseline_egnn_official_implementation',
-        'official_implementation': True,
-        'reference': 'EGNN (Satorras et al., 2021) - Official implementation',
-        'training': {
-            'best_val_mae': float(best_val_mae),
-            'paper_egnn_mae': PAPER_MAE_CV,
-            'unit': 'cal/(mol·K)',
-            'epochs_trained': epoch + 1,
-            'num_parameters': num_params,
-            'batch_size': batch_size,
-            'initial_lr': initial_lr,
-            'weight_decay': 1e-8,
-            'grad_clip': 1.0
-        },
-        'model_config': {
-            'input_features': '5-dim one-hot (H,C,N,O,F)',
-            'edge_features': 'None',
-            'hidden_dim': 128,
-            'num_layers': 7,
-            'coord_update': False,
-            'coords_weight': 1.0,
-            'residual': True,
-            'attention': False,
-            'node_attr': True,
-            'pfp_enabled': False,
-            'target_normalized': False
-        },
-        'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    }
-    
-    with open(os.path.join(OUTPUT_DIR, 'training_stats_cv_baseline_official.json'), 'w') as f:
-        json.dump(stats, f, indent=2)
-    
-    print(f"\n{'='*70}")
-    print("🎉 Baseline EGNN Official Training Complete (Cv)!")
-    print(f"{'='*70}")
-    print(f"Output: {OUTPUT_DIR}")
+    print(f"Paper EGNN MAE (Cv): {PAPER_MAE:.3f} cal/(mol·K)")
     print(f"{'='*70}\n")
 
 

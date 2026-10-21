@@ -546,7 +546,7 @@ def main():
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
     GRAPH_DIR = "/home/users/uchiyama/QM9_U0/graphs_U0_qm9_B3LYP_baseline_perfect"
-    OUTPUT_DIR = "/home/users/uchiyama/QM9_U0/QM9_U0_training_baseline_from_base_perfect_0114"
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_U0/training_baseline_U0_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -582,7 +582,7 @@ def main():
     mad = torch.tensor(mad, dtype=torch.float32, device=device)
     
     print("\n🔹 データローダー作成中...")
-    batch_size = 32
+    batch_size = 96  # changed from 32 (bs96 unification test, 2026-09-30)
     train_loader = DataLoader(train_graphs, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_graphs, batch_size=batch_size, shuffle=False, num_workers=0)
     
@@ -642,7 +642,7 @@ def main():
     print("🚀 Starting Training")
     print(f"{'='*70}\n")
     
-    patience = 700
+    patience = 10**9  # early stopping disabled (original 700)
     patience_counter = 0
     min_improvement = 0.1
     

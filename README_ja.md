@@ -6,7 +6,7 @@
 
 > R. Uchiyama, Y. Nakajima, Y. Tanaka, J. Seino, *Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction*, [arXiv:2602.03046](https://arxiv.org/abs/2602.03046)(*J. Chem. Theory Comput.* 投稿中)
 
-arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQM(5物性)** から **tmQMg(8物性)** に置き換えたことと、tmQMg論文の参照モデル u-NatQ / d-NatQ との比較を加えたことです。QM9側は変更していません。
+arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQM(5物性)** から **tmQMg(8物性)** に置き換えたことと、tmQMg論文の参照モデル u-NatQ / d-NatQ との比較を加えたことです。QM9は24モデルすべてを統一した条件(batch 96、学習率 5×10⁻⁴、early stoppingなしの1,000 epoch)で学習し直し、test setのMAEを示しています。
 
 ## 構成
 
@@ -31,7 +31,7 @@ arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQ
 コード上の幾何特徴4つは、分子の幾何中心からの距離、最近接原子との距離、他の全原子との平均距離、3.0 Å以内の原子数です。
 
 - 全モデルで**座標更新はしていません**(原子座標は入力のまま)。
-- QM9: EGNN 7層, 隠れ次元128, sum pooling, 1,000 epoch
+- QM9: EGNN 7層, 隠れ次元128, sum pooling, batch 96, 学習率 5×10⁻⁴, 1,000 epoch(early stoppingなし、validation MAEが最小のepochのモデルを採用)。分子サイズとともに増える物性(α, ⟨R²⟩, ZPVE, U₀, U, H, G, C_v)はMAD標準化し、μ, ε_HOMO, ε_LUMO, Δε は標準化なし
 - tmQMg: EGNN 7層, 隠れ次元128, 2段readout(node decoder → pooling → graph decoder。μとαはsum pooling、他はmean pooling)、バッチサイズ96, 500 epoch
 
 物性ごとの詳細は各フォルダのREADMEを参照してください。
@@ -53,22 +53,22 @@ arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQ
 
 u-NatQ / d-NatQ は tmQMg論文([Kneiding et al., *Digital Discovery* 2023](https://doi.org/10.1039/D2DD00129B))のGilmer-MPNNモデルです。元のコードを使い、EGNN / EGNN-PFPと**同一のtrain/validation/test split**で本研究側が再学習しました。詳細は [`Metal_complex/results/natq_comparison_20260724.md`](./Metal_complex/results/natq_comparison_20260724.md) を参照してください。
 
-### QM9(test MAE, arXiv:2602.03046 Table 3より)
+### QM9(test MAE, n = 12,985)
 
 | 物性 | 単位 | EGNN | EGNN-PFP |
 |---|---|---:|---:|
-| μ | D | 0.029 | **0.022** |
-| α | Bohr³ | 0.061 | **0.060** |
-| ε_HOMO | meV | 28.2 | **22.4** |
-| ε_LUMO | meV | 23 | **21.0** |
-| Δε | meV | 47.6 | **40.4** |
-| ⟨R²⟩ | Bohr² | **0.105** | 0.168 |
-| ZPVE | meV | 1.58 | **1.33** |
-| U₀ | meV | 13.6 | **9.7** |
-| U | meV | 12.9 | **10.1** |
-| H | meV | 11.3 | **10.5** |
-| G | meV | 10.8 | **10.5** |
-| C_v | cal/mol·K | 0.033 | **0.027** |
+| μ | D | 0.0285 | **0.0216** |
+| α | Bohr³ | 0.0610 | **0.0607** |
+| ε_HOMO | meV | 28.3 | **22.7** |
+| ε_LUMO | meV | 22.7 | **21.2** |
+| Δε | meV | 47.9 | **37.7** |
+| ⟨R²⟩ | Bohr² | **0.0651** | 0.165 |
+| ZPVE | meV | 1.61 | **1.33** |
+| U₀ | meV | 11.0 | **9.64** |
+| U | meV | 10.9 | **9.71** |
+| H | meV | 11.4 | **9.52** |
+| G | meV | 11.8 | **9.79** |
+| C_v | cal/mol·K | 0.0322 | **0.0269** |
 
 ## 再現手順
 
@@ -76,14 +76,17 @@ u-NatQ / d-NatQ は tmQMg論文([Kneiding et al., *Digital Discovery* 2023](http
 
 実行時の環境は以下の通りです。
 
-| パッケージ | バージョン |
-|---|---|
-| Python | 3.10 |
-| PyTorch | 2.0.1 (CUDA 11.7) |
-| PyTorch Geometric | 2.6.1 |
-| torch-scatter | 2.1.2 |
-| NumPy / pandas / scikit-learn | 1.26 / 2.3 / 1.7 |
-| matplotlib, tqdm | — |
+| パッケージ | QM9 | tmQMg |
+|---|---|---|
+| Python | 3.10.18 | 3.10.20 |
+| PyTorch | 2.0.1 (CUDA 11.7) | 2.3.1 (CUDA 12.1) |
+| PyTorch Geometric | 2.6.1 | 2.8.0 |
+| torch-scatter | 2.1.2 | 2.1.2 |
+| NumPy | 1.26.4 | 2.2.6 |
+| pandas / scikit-learn | 2.3.3 / 1.7.2 | 2.3.3 / 1.7.2 |
+| matplotlib, tqdm | — | — |
+
+GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
 ### 2. データ
 

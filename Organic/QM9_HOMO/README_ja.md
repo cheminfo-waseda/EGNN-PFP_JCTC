@@ -8,10 +8,10 @@
 
 | モデル | MAE (meV) |
 |---|---:|
-| EGNN (baseline) | 28.2 |
-| EGNN-PFP | 22.4 |
+| EGNN (baseline) | 28.3 |
+| EGNN-PFP | 22.7 |
 
-出典: Uchiyama et al., arXiv:2602.03046, Table 3
+test set（12,985分子）でのMAE。validation MAEが最小のモデルを使用。
 
 ## スクリプト
 
@@ -26,8 +26,9 @@
 
 ## 学習設定(スクリプトの値)
 
-- 最適化: Adam, 初期学習率 5e-4, cosine annealing, 1,000 epoch
+- 最適化: Adam(β₁ = 0.9, β₂ = 0.999)、初期学習率 5e-4、weight decay 1e-16(実質なし)、cosine annealingで1,000 epochかけて1e-7まで。early stoppingなし、validation MAEが最小のepochのモデルを採用
 - バッチサイズ: 96
-- 全結合グラフ(距離カットオフなし)、座標更新なし
+- 全結合グラフ(距離カットオフなし)、座標更新なし、attentionあり、勾配クリッピング 1.0
+- 目的変数の標準化: なし
 - 入力: baseline = 原子種one-hot H/C/N/O/F(5次元)、エッジ特徴なし / EGNN-PFP = ノード特徴261次元(PFP 256 + 原子番号 + 幾何特徴4)、エッジ特徴4次元
-- 分割: ランダム、train : val : test = 100k : 18k : 13k の比率、seed 42
+- 分割: ランダム(seed 42)、train / val / test = 99,870 / 17,976 / 12,985分子

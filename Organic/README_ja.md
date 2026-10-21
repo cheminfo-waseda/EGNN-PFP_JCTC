@@ -7,20 +7,22 @@ EGNN×PFPによる物性予測を行います。
 
 ## 物性一覧（12物性）
 
-| フォルダ | 物性 | 説明 |
-|---|---|---|
-| [`QM9_dipole`](./QM9_dipole) | μ | 双極子モーメント |
-| [`QM9_polarizability`](./QM9_polarizability) | α | 等方分極率 |
-| [`QM9_HOMO`](./QM9_HOMO) | HOMO | HOMOエネルギー |
-| [`QM9_LUMO`](./QM9_LUMO) | LUMO | LUMOエネルギー |
-| [`QM9_HOMO_LUMO_gap`](./QM9_HOMO_LUMO_gap) | gap | HOMO-LUMOギャップ |
-| [`QM9_R2`](./QM9_R2) | ⟨R²⟩ | 電子空間広がり |
-| [`QM9_ZPVE`](./QM9_ZPVE) | ZPVE | 零点振動エネルギー |
-| [`QM9_U0`](./QM9_U0) | U₀ | 内部エネルギー(0K) |
-| [`QM9_U`](./QM9_U) | U | 内部エネルギー(298.15K) |
-| [`QM9_H`](./QM9_H) | H | エンタルピー |
-| [`QM9_G`](./QM9_G) | G | 自由エネルギー |
-| [`QM9_Cv`](./QM9_Cv) | Cv | 定積熱容量 |
+| フォルダ | 物性 | 説明 | EGNN | EGNN-PFP |
+|---|---|---|---:|---:|
+| [`QM9_dipole`](./QM9_dipole) | μ | 双極子モーメント | 0.0285 | **0.0216** |
+| [`QM9_polarizability`](./QM9_polarizability) | α | 等方分極率 | 0.0610 | **0.0607** |
+| [`QM9_HOMO`](./QM9_HOMO) | HOMO | HOMOエネルギー | 28.3 | **22.7** |
+| [`QM9_LUMO`](./QM9_LUMO) | LUMO | LUMOエネルギー | 22.7 | **21.2** |
+| [`QM9_HOMO_LUMO_gap`](./QM9_HOMO_LUMO_gap) | gap | HOMO-LUMOギャップ | 47.9 | **37.7** |
+| [`QM9_R2`](./QM9_R2) | ⟨R²⟩ | 電子空間広がり | **0.0651** | 0.165 |
+| [`QM9_ZPVE`](./QM9_ZPVE) | ZPVE | 零点振動エネルギー | 1.61 | **1.33** |
+| [`QM9_U0`](./QM9_U0) | U₀ | 内部エネルギー(0K) | 11.0 | **9.64** |
+| [`QM9_U`](./QM9_U) | U | 内部エネルギー(298.15K) | 10.9 | **9.71** |
+| [`QM9_H`](./QM9_H) | H | エンタルピー | 11.4 | **9.52** |
+| [`QM9_G`](./QM9_G) | G | 自由エネルギー | 11.8 | **9.79** |
+| [`QM9_Cv`](./QM9_Cv) | Cv | 定積熱容量 | 0.0322 | **0.0269** |
+
+数値はtest MAE(12,985分子、validation MAEが最小のモデル)。単位はμ: D、α: Bohr³、⟨R²⟩: Bohr²、Cv: cal/mol·K、それ以外はmeV。全モデル batch 96、学習率 5×10⁻⁴、1,000 epoch(early stoppingなし)。
 
 各フォルダ構成は以下の通りです。
 

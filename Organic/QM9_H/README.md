@@ -8,10 +8,10 @@
 
 | Model | MAE (meV) |
 |---|---:|
-| EGNN (baseline) | 11.3 |
-| EGNN-PFP | 10.5 |
+| EGNN (baseline) | 11.4 |
+| EGNN-PFP | 9.52 |
 
-Source: Uchiyama et al., arXiv:2602.03046, Table 3.
+Test-set MAE (n = 12,985) of the model with the lowest validation MAE.
 
 ## Scripts
 
@@ -26,8 +26,9 @@ Run in this order (see the [top-level README](../../README.md#reproducing-the-re
 
 ## Training settings (as in the scripts)
 
-- Optimizer: Adam, initial learning rate 5e-4, cosine annealing, 1,000 epochs
-- Batch size: 32
-- Fully connected graphs (no distance cutoff), coordinate updates disabled
+- Optimizer: Adam (β₁ = 0.9, β₂ = 0.999), initial learning rate 5e-4, weight decay 1e-8 (effectively none), cosine annealing to 1e-7 over 1,000 epochs; no early stopping, the epoch with the lowest validation MAE is kept
+- Batch size: 96
+- Fully connected graphs (no distance cutoff), coordinate updates disabled, attention on, gradient clipping 1.0
+- Target normalization: MAD normalization (train mean/MAD)
 - Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
-- Split: random, ratio 100k : 18k : 13k (train : val : test), seed 42
+- Split: random (seed 42), 99,870 / 17,976 / 12,985 molecules (train / val / test)

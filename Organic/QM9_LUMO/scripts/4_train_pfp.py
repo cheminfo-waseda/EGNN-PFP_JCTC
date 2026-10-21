@@ -503,7 +503,7 @@ def main():
     # 絶対パス設定
     QM9_LUMO_DIR = "/home/users/uchiyama/QM9_LUMO"
     GRAPH_DIR = os.path.join(QM9_LUMO_DIR, "graphs_LUMO_qm9_B3LYP_pfp_perfect")
-    OUTPUT_DIR = os.path.join(QM9_LUMO_DIR, "training_pfp_LUMO_egnn_official_128_attention_perfect_0110")
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_LUMO/training_pfp_LUMO_egnn_official_128_attention_perfect_noES_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -567,7 +567,7 @@ def main():
     )
     
     # Early Stopping設定
-    patience = 200
+    patience = 10**9  # early stopping disabled (rerun 2026-09-30; original: 200)
     min_improvement = 0.0001  # 0.0001 eV
     
     print(f"\n{'='*70}")

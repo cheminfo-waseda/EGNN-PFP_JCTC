@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-QM9 B3LYP G (Enthalpy at 298.15K) 予測 - EGNN×PFP
-"""
 
+"""
+QM9 B3LYP G (Internal energy at 0K) 予測 - EGNN×PFP
+EGNN公式実装の忠実な再現 + PFP記述子 + ターゲット標準化
+単位: meV
+"""
 
 import torch
 import torch.nn as nn
@@ -124,7 +126,6 @@ class E_GCL_mask(nn.Module):
         coord_diff = coord[row] - coord[col]
         radial = torch.sum(coord_diff ** 2, dim=1, keepdim=True)
         
-        # Normalizeは使用しない（公式実装に合わせる）
         norm = torch.sqrt(radial).detach() + self.epsilon
         coord_diff = coord_diff / norm
         
@@ -138,9 +139,6 @@ class E_GCL_mask(nn.Module):
         
         edge_feat = self.edge_model(h[row], h[col], radial, edge_attr)
         edge_feat = edge_feat * edge_mask
-        
-        # 座標更新は無効化（公式実装に従う）
-        # coord = self.coord_model(coord, edge_index, coord_diff, edge_feat, edge_mask)
         
         h, agg = self.node_model(h, edge_index, edge_feat, node_attr)
         
@@ -249,23 +247,18 @@ class EGNN_Official(nn.Module):
 # =============================================
 
 def prepare_batch_official(batch, device):
-    """
-    PyG形式のバッチを公式EGNN形式に変換
-    """
+    """PyG形式のバッチを公式EGNN形式に変換"""
     batch_size = batch.batch.max().item() + 1
     max_nodes = 0
     
-    # 各グラフのノード数を計算
     node_counts = []
     for i in range(batch_size):
         mask = (batch.batch == i)
         node_counts.append(mask.sum().item())
         max_nodes = max(max_nodes, mask.sum().item())
     
-    # パディング後のデータを準備
     total_nodes = batch_size * max_nodes
     
-    # ノード特徴のパディング
     h0 = torch.zeros(total_nodes, batch.x.size(1), device=device)
     x = torch.zeros(total_nodes, 3, device=device)
     node_mask = torch.zeros(total_nodes, 1, device=device)
@@ -281,7 +274,6 @@ def prepare_batch_official(batch, device):
         
         offset += n_nodes
     
-    # エッジインデックスとエッジマスクの作成
     edges_list = []
     edge_attr_list = []
     edge_mask_list = []
@@ -290,7 +282,6 @@ def prepare_batch_official(batch, device):
         graph_mask = (batch.batch == i)
         graph_nodes = graph_mask.nonzero(as_tuple=True)[0]
         
-        # このグラフのエッジを抽出
         edge_mask_graph = (graph_mask[batch.edge_index[0]] & 
                           graph_mask[batch.edge_index[1]])
         
@@ -298,14 +289,13 @@ def prepare_batch_official(batch, device):
             graph_edges = batch.edge_index[:, edge_mask_graph]
             graph_edge_attr = batch.edge_attr[edge_mask_graph]
             
-            # ノードインデックスを再マッピング
             old_to_new = torch.zeros(batch.x.size(0), dtype=torch.long, device=device)
             old_to_new[graph_nodes] = torch.arange(len(graph_nodes), device=device) + i * max_nodes
             
             new_edges = old_to_new[graph_edges.to(device)]
             
             edges_list.append(new_edges)
-            edge_attr_list.append(graph_edge_attr.to(device))  # デバイスに転送
+            edge_attr_list.append(graph_edge_attr.to(device))
             edge_mask_list.append(torch.ones(graph_edge_attr.size(0), 1, device=device))
     
     if edges_list:
@@ -318,6 +308,7 @@ def prepare_batch_official(batch, device):
         edge_mask = torch.zeros(0, 1, device=device)
     
     return h0, x, edges, edge_attr, node_mask, edge_mask, max_nodes, batch.y.to(device)
+
 
 # =============================================
 # Cosine Annealing Scheduler
@@ -354,7 +345,7 @@ def compute_mean_mad(loader, device):
     """訓練データからmeanとMADを計算（EGNN原著準拠）"""
     all_targets = []
     
-    print("  Collecting target values...")
+    print("  Collecting G target values...")
     for batch in loader:
         all_targets.append(batch.y.numpy())
     
@@ -362,10 +353,9 @@ def compute_mean_mad(loader, device):
     mean = all_targets.mean()
     mad = np.abs(all_targets - mean).mean()
     
-    # meV単位に変換（Ha -> meV）
     HA_TO_MEV = 27211.4
     
-    print(f"  Target statistics:")
+    print(f"  G Target statistics:")
     print(f"    Mean: {mean:.6f} Ha ({mean * HA_TO_MEV:.2f} meV)")
     print(f"    MAD:  {mad:.6f} Ha ({mad * HA_TO_MEV:.2f} meV)")
     print(f"    Min:  {all_targets.min():.6f} Ha ({all_targets.min() * HA_TO_MEV:.2f} meV)")
@@ -388,26 +378,21 @@ def train_epoch_official(model, loader, optimizer, device, mean, mad):
     HA_TO_MEV = 27211.4
     
     for batch in tqdm(loader, desc="Training", leave=False):
-        # バッチ全体を先にGPUに転送
         batch = batch.to(device)
         
         h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
             prepare_batch_official(batch, device)
         
         optimizer.zero_grad()
-        
         pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
         
-        # 標準化されたターゲットでMSE損失
         target_normalized = (target - mean) / mad
         loss = nn.MSELoss()(pred, target_normalized)
         
-        # NaN/Infチェック
         if torch.isnan(loss) or torch.isinf(loss):
             print(f"\n⚠️  Warning: NaN/Inf loss detected, skipping batch")
             continue
         
-        # 元のスケールでMAE計算
         pred_original = pred * mad + mean
         mae_ha = torch.abs(pred_original - target).mean()
         mae_mev = mae_ha * HA_TO_MEV
@@ -440,7 +425,6 @@ def validate_epoch_official(model, loader, device, mean, mad):
     
     with torch.no_grad():
         for batch in tqdm(loader, desc="Validation", leave=False):
-            # バッチ全体を先にGPUに転送
             batch = batch.to(device)
             
             h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes, target = \
@@ -448,12 +432,10 @@ def validate_epoch_official(model, loader, device, mean, mad):
             
             pred = model(h0, x, edges, edge_attr, node_mask, edge_mask, n_nodes)
             
-            # NaNチェック
             if torch.isnan(pred).any() or torch.isinf(pred).any():
                 print(f"\n⚠️  Warning: NaN/Inf detected in predictions!")
                 continue
             
-            # 予測を元のスケールに戻す
             pred_original = pred * mad + mean
             mae_ha = torch.abs(pred_original - target).mean()
             mae_mev = mae_ha * HA_TO_MEV
@@ -462,7 +444,6 @@ def validate_epoch_official(model, loader, device, mean, mad):
                 total_mae += mae_mev.item() * len(target)
                 num_samples += len(target)
                 
-                # meV単位で保存
                 all_preds.append((pred_original * HA_TO_MEV).cpu().numpy())
                 all_targets.append((target * HA_TO_MEV).cpu().numpy())
     
@@ -474,11 +455,11 @@ def validate_epoch_official(model, loader, device, mean, mad):
     
     return total_mae / num_samples, all_preds, all_targets
 
+
 def plot_predictions(predictions, targets, epoch, mae, output_dir):
     """予測結果をプロット"""
     from sklearn.metrics import r2_score
     
-    # NaNチェック
     valid_mask = ~(np.isnan(predictions) | np.isnan(targets) | 
                    np.isinf(predictions) | np.isinf(targets))
     
@@ -491,13 +472,11 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
     
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     
-    # 散布図
     ax1 = axes[0]
     ax1.scatter(targets, predictions, alpha=0.4, s=20, edgecolors='none')
     min_val = min(targets.min(), predictions.min())
     max_val = max(targets.max(), predictions.max())
     ax1.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
-    # plot_predictions関数内（471-472行目）
     ax1.set_xlabel('True G (meV)', fontsize=12, fontweight='bold')
     ax1.set_ylabel('Predicted G (meV)', fontsize=12, fontweight='bold')
     r2_stat = r2_score(targets, predictions)
@@ -505,7 +484,6 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
                   fontsize=14, fontweight='bold')
     ax1.grid(True, alpha=0.3)
     
-    # 誤差分布
     ax2 = axes[1]
     errors = predictions - targets
     ax2.hist(errors, bins=50, alpha=0.7, edgecolor='black')
@@ -517,7 +495,7 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
     ax2.grid(True, alpha=0.3)
     
     plt.tight_layout()
-    plt.savefig(os.path.join(output_dir, f'pfp_official_predictions_epoch_{epoch}.png'), dpi=200)
+    plt.savefig(os.path.join(output_dir, f'G_pfp_official_predictions_epoch_{epoch}.png'), dpi=200)
     plt.close()
 
 
@@ -526,10 +504,9 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
 # =============================================
 
 def main():
-    # パス設定
-    QM9_G_DIR = "/home/users/uchiyama/QM9_G"
-    GRAPH_DIR = "/home/users/uchiyama/QM9_G/graphs_g_qm9_B3LYP_pfp"
-    OUTPUT_DIR = "/home/users/uchiyama/QM9_G/QM9_G_training_pfp_egnn_1218"
+    QM9_DIR = "/home/users/uchiyama/QM9_G"
+    GRAPH_DIR = "/home/users/uchiyama/QM9_G/graphs_G_qm9_B3LYP_pfp_perfect"
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_G/training_pfp_G_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -543,7 +520,6 @@ def main():
     if torch.cuda.is_available():
         print(f"GPU: {torch.cuda.get_device_name(0)}")
     
-    # データ読み込み
     print("\n🔹 データ読み込み中...")
     train_graphs = torch.load(os.path.join(GRAPH_DIR, "train_graphs.pt"), weights_only=False)
     val_graphs = torch.load(os.path.join(GRAPH_DIR, "val_graphs.pt"), weights_only=False)
@@ -558,37 +534,33 @@ def main():
     print(f"  座標: {sample.pos.shape}")
     print(f"  G: {sample.y.shape}")
     
-    # ターゲット標準化用の統計量を計算
     print("\n🔹 ターゲット標準化の統計量を計算中...")
     stats_loader = DataLoader(train_graphs, batch_size=96, shuffle=False, num_workers=0)
     mean, mad = compute_mean_mad(stats_loader, device)
     mean = torch.tensor(mean, dtype=torch.float32, device=device)
     mad = torch.tensor(mad, dtype=torch.float32, device=device)
     
-    # 訓練用ローダー作成
     print("\n🔹 データローダー作成中...")
-    batch_size = 32
+    batch_size = 96  # changed from 32 (bs96 unification test, 2026-09-30)
     train_loader = DataLoader(train_graphs, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_graphs, batch_size=batch_size, shuffle=False, num_workers=0)
     
-    # モデル初期化
     print("\n🔹 モデル初期化...")
     model = EGNN_Official(
-        in_node_nf=261,      # PFP256 + atom1 + geom4
-        in_edge_nf=4,        # エッジ特徴
+        in_node_nf=261,
+        in_edge_nf=4,
         hidden_nf=128,
         device=device,
         act_fn=nn.SiLU(),
         n_layers=7,
         coords_weight=1.0,
-        attention=False,
-        node_attr=True       # ノード属性を使用
+        attention=True,
+        node_attr=True
     ).to(device)
     
     num_params = sum(p.numel() for p in model.parameters())
     print(f"✓ Parameters: {num_params:,}")
     
-    # オプティマイザとスケジューラ
     initial_lr = 5e-4
     optimizer = optim.Adam(model.parameters(), lr=initial_lr, weight_decay=1e-8)
     
@@ -602,27 +574,15 @@ def main():
     print(f"\n{'='*70}")
     print("⚙️  EGNN公式実装準拠設定 + PFP記述子 + ターゲット標準化")
     print(f"{'='*70}")
+    print(f"  Target:        G (Internal energy at 0K)")
     print(f"  Epochs:        {num_epochs}")
     print(f"  Batch size:    {batch_size}")
     print(f"  Initial LR:    {initial_lr}")
     print(f"  Weight decay:  1e-8")
-    print(f"  Scheduler:     Cosine Annealing")
-    print(f"  Loss:          MSE (on normalized targets)")
-    print(f"  Target norm:   Yes (mean={mean.item():.6f} Ha, MAD={mad.item():.6f} Ha)")
-    print(f"  Hidden dim:    128")
-    print(f"  Layers:        7")
-    print(f"  Input:         261-dim (PFP256 + atom1 + geom4)")
-    print(f"  Edge feat:     4-dim")
-    print(f"  Coord update:  Disabled (official implementation)")
-    print(f"  Residual:      True")
-    print(f"  Attention:     False")
-    print(f"  Node attr:     True")
-    print(f"  Unit:          meV")
-    print(f"  Grad clip:     1.0")
+    print(f"  Pooling:       Sum (Extensive property)")
     print(f"{'='*70}")
     
-    # EGNN論文のG MAE (meV)
-    PAPER_MAE_MEV = 12  # meV (論文値)
+    PAPER_MAE_MEV = 0.014 * 27211.4
     
     best_val_mae = float('inf')
     history = {
@@ -636,10 +596,9 @@ def main():
     print("🚀 Starting Training")
     print(f"{'='*70}\n")
     
-    # Early stopping
-    patience = 100
+    patience = 10**9  # early stopping disabled (original 700)
     patience_counter = 0
-    min_improvement = 1.0  # meV
+    min_improvement = 0.1
     
     for epoch in range(num_epochs):
         print(f"📊 Epoch {epoch+1}/{num_epochs}")
@@ -655,7 +614,7 @@ def main():
         history['val_maes'].append(val_mae)
         history['learning_rates'].append(current_lr)
         
-        print(f"  Train: Loss={train_loss:.4f} (norm.), MAE={train_mae:.2f} meV")
+        print(f"  Train: Loss={train_loss:.4f}, MAE={train_mae:.2f} meV")
         print(f"  Val:   MAE={val_mae:.2f} meV  |  LR={current_lr:.6f}")
         
         if val_mae < best_val_mae - min_improvement:
@@ -672,13 +631,9 @@ def main():
                 'val_mae': val_mae,
                 'history': history,
                 'mean': mean.item(),
-                'mad': mad.item(),
-                'model_type': 'egnn_pfp_official_h',
-                'official_implementation': True,
-                'target_normalized': True,
-                'unit': 'meV'
+                'mad': mad.item()
             }
-            torch.save(checkpoint, os.path.join(OUTPUT_DIR, 'best_pfp_official_h_model.pth'))
+            torch.save(checkpoint, os.path.join(OUTPUT_DIR, 'best_pfp_official_model.pth'))
             
             if epoch == 0:
                 print(f"  ⭐ Initial best: {val_mae:.2f} meV")
@@ -691,145 +646,20 @@ def main():
             patience_counter += 1
         
         if patience_counter >= patience:
-            print(f"\n⚠️  Early stopping triggered (no improvement for {patience} epochs)")
+            print(f"\n⚠️  Early stopping triggered")
             break
         
         if (epoch + 1) % 100 == 0:
-            checkpoint = {
-                'epoch': epoch + 1,
-                'model_state_dict': model.state_dict(),
-                'optimizer_state_dict': optimizer.state_dict(),
-                'train_loss': train_loss,
-                'train_mae': train_mae,
-                'val_mae': val_mae,
-                'history': history,
-                'mean': mean.item(),
-                'mad': mad.item(),
-                'model_type': 'egnn_pfp_official',
-                'official_implementation': True,
-                'target_normalized': True,
-                'unit': 'meV'
-            }
             torch.save(checkpoint, os.path.join(OUTPUT_DIR, f'checkpoint_epoch_{epoch+1}.pth'))
             print(f"  💾 Checkpoint saved")
         
         print()
     
-    # 訓練完了
     print("\n" + "="*70)
     print("📊 Training Complete")
     print("="*70)
-    # 656, 661行目
     print(f"Best Val MAE: {best_val_mae:.2f} meV")
     print(f"Paper EGNN MAE (G): {PAPER_MAE_MEV:.2f} meV")
-    
-    improvement_ratio = (PAPER_MAE_MEV - best_val_mae) / PAPER_MAE_MEV * 100
-    if improvement_ratio > 0:
-        print(f"Improvement over paper: {improvement_ratio:.1f}%")
-    else:
-        print(f"Difference from paper: {abs(improvement_ratio):.1f}%")
-    
-    # 履歴プロット
-    fig, axes = plt.subplots(2, 2, figsize=(16, 12))
-    
-    # MAE
-    ax1 = axes[0, 0]
-    ax1.plot(history['train_maes'], label='Train MAE', linewidth=2)
-    ax1.plot(history['val_maes'], label='Val MAE', linewidth=2)
-    ax1.axhline(y=PAPER_MAE_MEV, color='red', linestyle='--', linewidth=2, 
-                label=f'Paper EGNN ({PAPER_MAE_MEV:.2f} meV)')
-    # plot_predictions関数内（471-472行目）
-    ax1.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax1.set_ylabel('MAE (meV)', fontsize=12, fontweight='bold')
-    ax1.set_title('EGNN×PFP (Official) - MAE (G)', fontsize=14, fontweight='bold')
-
-    ax1.legend(fontsize=10)
-    ax1.grid(True, alpha=0.3)
-    
-    # Loss
-    ax2 = axes[0, 1]
-    ax2.plot(history['train_losses'], label='Train Loss (Normalized)', linewidth=2, color='orange')
-    ax2.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax2.set_ylabel('Loss', fontsize=12, fontweight='bold')
-    ax2.set_title('Training Loss (Normalized Scale)', fontsize=14, fontweight='bold')
-    ax2.legend(fontsize=10)
-    ax2.grid(True, alpha=0.3)
-    
-    # Learning Rate
-    ax3 = axes[1, 0]
-    ax3.plot(history['learning_rates'], linewidth=2, color='green')
-    ax3.set_xlabel('Epoch', fontsize=12, fontweight='bold')
-    ax3.set_ylabel('Learning Rate', fontsize=12, fontweight='bold')
-    ax3.set_title('LR Schedule (Cosine)', fontsize=14, fontweight='bold')
-    ax3.set_yscale('log')
-    ax3.grid(True, alpha=0.3)
-    
-    # 散布図
-    if len(val_preds) > 0 and len(val_targets) > 0:
-        from sklearn.metrics import r2_score
-        ax4 = axes[1, 1]
-        ax4.scatter(val_targets, val_preds, alpha=0.4, s=15, edgecolors='none')
-        min_val = min(val_targets.min(), val_preds.min())
-        max_val = max(val_targets.max(), val_preds.max())
-        ax4.plot([min_val, max_val], [min_val, max_val], 'r--', lw=2)
-        r2_val = r2_score(val_targets, val_preds)
-        ax4.set_xlabel('True G (meV)', fontsize=12, fontweight='bold')
-        ax4.set_ylabel('Predicted G (meV)', fontsize=12, fontweight='bold')
-        ax4.set_title(f'EGNN×PFP Official Results (MAE: {best_val_mae:.2f} meV, R²: {r2_val:.4f})', 
-              fontsize=14, fontweight='bold')
-        ax4.grid(True, alpha=0.3)
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(OUTPUT_DIR, 'training_history_pfp_official_h.png'), dpi=200)
-    plt.close()
-    
-    # 統計情報を保存
-    stats = {
-        'dataset': 'QM9',
-        'functional': 'B3LYP/6-31G(2df,p)',
-        'target': 'G (Internal energy at 0K)',
-        'model_version': 'egnn_pfp_official_implementation',
-        'official_implementation': True,
-        'reference': 'EGNN (Satorras et al., 2021) - Official implementation',
-        'training': {
-            'best_val_mae_meV': float(best_val_mae),
-            'paper_egnn_mae_meV': PAPER_MAE_MEV,
-            'unit': 'meV',
-            'epochs_trained': epoch + 1,
-            'num_parameters': num_params,
-            'batch_size': batch_size,
-            'initial_lr': initial_lr,
-            'weight_decay': 1e-8,
-            'grad_clip': 1.0,
-            'target_normalization': {
-                'enabled': True,
-                'mean_Ha': mean.item(),
-                'mad_Ha': mad.item()
-            }
-        },
-        'model_config': {
-            'input_features': '261-dim (PFP256 + atomic_num1 + geom4)',
-            'edge_features': '4-dim',
-            'hidden_dim': 128,
-            'num_layers': 7,
-            'coord_update': False,
-            'coords_weight': 1.0,
-            'residual': True,
-            'attention': False,
-            'node_attr': True,
-            'pfp_enabled': True,
-            'target_normalized': True
-        },
-        'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    }
-    
-    with open(os.path.join(OUTPUT_DIR, 'training_stats_pfp_official.json'), 'w') as f:
-        json.dump(stats, f, indent=2)
-    
-    print(f"\n{'='*70}")
-    print("🎉 EGNN×PFP Official Training Complete!")
-    print(f"{'='*70}")
-    print(f"Output: {OUTPUT_DIR}")
     print(f"{'='*70}\n")
 
 

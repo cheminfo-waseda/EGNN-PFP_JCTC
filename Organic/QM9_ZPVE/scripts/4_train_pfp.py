@@ -541,7 +541,7 @@ def main():
     # 絶対パス設定
     QM9_ZPVE_DIR = "/home/users/uchiyama/QM9_ZPVE"
     GRAPH_DIR = os.path.join(QM9_ZPVE_DIR, "graphs_ZPVE_qm9_B3LYP_pfp_perfect")
-    OUTPUT_DIR = os.path.join(QM9_ZPVE_DIR, "training_pfp_zpve_egnn_official_128_attention_perfect_0112")
+    OUTPUT_DIR = "/home/users/uchiyama/QM9_ZPVE/training_pfp_ZPVE_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -580,7 +580,7 @@ def main():
     
     # DataLoader作成
     print("\n🔹 データローダー作成中...")
-    batch_size = 32
+    batch_size = 96  # changed from 32 (bs96 unification test, 2026-09-30)
     train_loader = DataLoader(train_graphs, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_graphs, batch_size=batch_size, shuffle=False, num_workers=0)
     
@@ -613,7 +613,7 @@ def main():
     )
     
     # Early Stopping設定
-    patience = 700
+    patience = 10**9  # early stopping disabled (original 700)
     min_improvement = 0.1  # 0.1 meV
     
     print(f"\n{'='*70}")
