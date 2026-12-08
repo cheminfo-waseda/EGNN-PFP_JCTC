@@ -542,7 +542,7 @@ def main():
     QM9_HOMO_DIR = "/home/users/uchiyama/QM9_HOMO_LUMO"
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
-    GRAPH_DIR =  "/home/users/uchiyama/QM9_HOMO/graphs_HOMO_qm9_B3LYP_baseline_perfect"
+    GRAPH_DIR =  "/home/users/uchiyama/QM9_HOMO/graphs_HOMO_qm9_B3LYP_baseline_official"
     OUTPUT_DIR = os.path.join(QM9_HOMO_DIR, "training_baseline_HOMO_perfect_0113")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

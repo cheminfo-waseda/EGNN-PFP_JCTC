@@ -8,10 +8,10 @@
 
 | Model | MAE (meV) |
 |---|---:|
-| EGNN (baseline) | 10.9 |
-| EGNN-PFP | 9.71 |
+| EGNN (baseline) | 11.8 |
+| EGNN-PFP | 9.30 |
 
-Test-set MAE (n = 12,985) of the model with the lowest validation MAE.
+Test-set MAE (n = 13,083) of the model with the lowest validation MAE.
 
 ## Scripts
 
@@ -20,7 +20,8 @@ Run in this order (see the [top-level README](../../README.md#reproducing-the-re
 | Script | Purpose |
 |---|---|
 | `scripts/1_import_data.py` | Download QM9 via PyTorch Geometric and write one `.xyz` per molecule with the target in the comment line |
-| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) and the random split (seed 42) |
+| `scripts/2_build_graph.py` | Build baseline and PFP graphs (`.pt`) with a provisional random split (seed 42) |
+| [`../splits/resplit_graphs.py`](../splits/resplit_graphs.py) | Re-partition the graphs into the Cormorant / EGNN split used in the paper (`*_official` graphs read by the training scripts) |
 | `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
 | `scripts/4_train_pfp.py` | Train EGNN-PFP |
 | `scripts/5_evaluate_pfp.py` | Evaluate the trained pfp model on the test set |
@@ -33,4 +34,4 @@ Run in this order (see the [top-level README](../../README.md#reproducing-the-re
 - Fully connected graphs (no distance cutoff), coordinate updates disabled, attention on, gradient clipping 1.0
 - Target normalization: MAD normalization (train mean/MAD)
 - Inputs: baseline = one-hot atom type H/C/N/O/F (5-dim), no edge features; EGNN-PFP = 261-dim node features (PFP 256 + atomic number + 4 geometric), 4-dim edge features
-- Split: random (seed 42), 99,870 / 17,976 / 12,985 molecules (train / val / test)
+- Split: Cormorant / EGNN split (Anderson et al. 2019; 3,054 uncharacterized molecules excluded, seed 0), 100,000 / 17,748 / 13,083 molecules (train / val / test); molecule IDs in [`../splits/qm9_split.json`](../splits/qm9_split.json)

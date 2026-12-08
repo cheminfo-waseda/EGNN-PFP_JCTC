@@ -540,7 +540,7 @@ def plot_training_history(history, output_dir):
 def main():
     # 絶対パス設定
     QM9_DIPOLE_DIR = "/home/users/uchiyama/QM9_dipole"
-    GRAPH_DIR = os.path.join(QM9_DIPOLE_DIR, "graphs_dipole_qm9_B3LYP_baseline_perfect")
+    GRAPH_DIR = os.path.join(QM9_DIPOLE_DIR, "graphs_dipole_qm9_B3LYP_baseline_official")
     OUTPUT_DIR = os.path.join(QM9_DIPOLE_DIR, "training_baseline_dipole_B3LYP_0115")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

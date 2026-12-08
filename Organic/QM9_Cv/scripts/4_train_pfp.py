@@ -497,7 +497,7 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
 
 def main():
     QM9_DIR = "/home/users/uchiyama/QM9_Cv"
-    GRAPH_DIR = "/home/users/uchiyama/QM9_Cv/graphs_Cv_qm9_B3LYP_pfp_perfect"
+    GRAPH_DIR = "/home/users/uchiyama/QM9_Cv/graphs_Cv_qm9_B3LYP_pfp_official"
     OUTPUT_DIR = "/home/users/uchiyama/QM9_Cv/training_pfp_Cv_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

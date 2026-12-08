@@ -8,10 +8,10 @@
 
 | モデル | MAE (meV) |
 |---|---:|
-| EGNN (baseline) | 28.3 |
-| EGNN-PFP | 22.7 |
+| EGNN (baseline) | 28.4 |
+| EGNN-PFP | 22.9 |
 
-test set（12,985分子）でのMAE。validation MAEが最小のモデルを使用。
+test set（13,083分子）でのMAE。validation MAEが最小のモデルを使用。
 
 ## スクリプト
 
@@ -20,7 +20,8 @@ test set（12,985分子）でのMAE。validation MAEが最小のモデルを使�
 | スクリプト | 内容 |
 |---|---|
 | `scripts/1_import_data.py` | PyTorch Geometric経由でQM9を取得し、目的変数をコメント行に書いた `.xyz` を分子ごとに出力 |
-| `scripts/2_build_graph.py` | baseline用・PFP用グラフ(`.pt`)の構築とランダム分割(seed 42) |
+| `scripts/2_build_graph.py` | baseline用・PFP用グラフ(`.pt`)の構築と仮のランダム分割(seed 42) |
+| [`../splits/resplit_graphs.py`](../splits/resplit_graphs.py) | グラフを論文で使った Cormorant / EGNN の分割に振り分け直す（学習スクリプトが読む `*_official` のグラフ） |
 | `scripts/3_train_baseline.py` | PFP記述子なしのEGNNを学習 |
 | `scripts/4_train_pfp.py` | EGNN-PFPを学習 |
 
@@ -31,4 +32,4 @@ test set（12,985分子）でのMAE。validation MAEが最小のモデルを使�
 - 全結合グラフ(距離カットオフなし)、座標更新なし、attentionあり、勾配クリッピング 1.0
 - 目的変数の標準化: なし
 - 入力: baseline = 原子種one-hot H/C/N/O/F(5次元)、エッジ特徴なし / EGNN-PFP = ノード特徴261次元(PFP 256 + 原子番号 + 幾何特徴4)、エッジ特徴4次元
-- 分割: ランダム(seed 42)、train / val / test = 99,870 / 17,976 / 12,985分子
+- 分割: Cormorant / EGNN の分割(Anderson et al. 2019。uncharacterized の 3,054 分子を除き seed 0)、train / val / test = 100,000 / 17,748 / 13,083分子。分子 ID は [`../splits/qm9_split.json`](../splits/qm9_split.json)

@@ -572,7 +572,7 @@ def main():
     QM9_R2_DIR = "/home/users/uchiyama/QM9_R2"
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
-    GRAPH_DIR = os.path.join(QM9_R2_DIR, "graphs_r2_qm9_B3LYP_baseline_perfect")
+    GRAPH_DIR = os.path.join(QM9_R2_DIR, "graphs_r2_qm9_B3LYP_baseline_official")
     OUTPUT_DIR = os.path.join(QM9_R2_DIR, "training_baseline_r2_from_pfp_0115")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

@@ -580,7 +580,7 @@ def main():
     QM9_ZPVE_DIR = "/home/users/uchiyama/QM9_ZPVE"
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
-    GRAPH_DIR = os.path.join(QM9_ZPVE_DIR, "graphs_ZPVE_qm9_B3LYP_baseline_perfect")
+    GRAPH_DIR = os.path.join(QM9_ZPVE_DIR, "graphs_ZPVE_qm9_B3LYP_baseline_official")
     OUTPUT_DIR = "/home/users/uchiyama/QM9_ZPVE/training_baseline_ZPVE_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

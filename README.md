@@ -6,15 +6,15 @@ This repository contains the code and trained models for **EGNN-PFP**, an E(n)-e
 
 > R. Uchiyama, Y. Nakajima, Y. Tanaka, J. Seino, *Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction*, [arXiv:2602.03046](https://arxiv.org/abs/2602.03046) (submitted to *J. Chem. Theory Comput.*).
 
-Compared with the arXiv preprint, this version replaces the transition-metal-complex benchmark **tmQM (5 targets)** with **tmQMg (8 targets)** and adds a comparison with the u-NatQ / d-NatQ reference models of the tmQMg paper. For QM9, all 24 models were retrained under unified settings (batch 96, learning rate 5×10⁻⁴, 1,000 epochs without early stopping), and test-set MAEs are reported.
+Compared with the arXiv preprint, this version replaces the transition-metal-complex benchmark **tmQM (5 targets)** with **tmQMg (8 targets)** and adds a comparison with the u-NatQ / d-NatQ reference models of the tmQMg paper. For QM9, all 24 models were retrained under unified settings (batch 96, learning rate 5×10⁻⁴, 1,000 epochs without early stopping) on the Cormorant / EGNN split (100,000 / 17,748 / 13,083), and test-set MAEs are reported.
 
 ## Repository layout
 
 | Directory | Molecules | Dataset | Contents |
 |---|---|---|---|
-| [`Organic/`](./Organic) | Small organic molecules | QM9, 12 targets | scripts |
-| [`Metal_complex/`](./Metal_complex) | Transition-metal complexes | tmQMg, 8 targets | scripts, trained models, comparison results |
-| [`paper/`](./paper) | — | — | bibliographic information |
+| [`Organic/`](./Organic) | Small organic molecules | QM9, 12 targets | scripts, split, test-set predictions |
+| [`Metal_complex/`](./Metal_complex) | Transition-metal complexes | tmQMg, 8 targets | scripts, trained models, split, test-set predictions, comparison results |
+| [`paper/`](./paper) | — | — | bibliographic information, Figure 2 script |
 
 Each target has its own folder (e.g. `Organic/QM9_HOMO/`, `Metal_complex/tmQMg_homo/`) with a README describing the scripts, settings and results. Raw data, PFP descriptors and pre-built graphs are **not** included (see [Data](#data)).
 
@@ -53,22 +53,22 @@ Per-target details are given in each folder's README.
 
 u-NatQ / d-NatQ are the Gilmer-MPNN models of the tmQMg paper ([Kneiding et al., *Digital Discovery* 2023](https://doi.org/10.1039/D2DD00129B)), retrained by us with the original code on **the same train/validation/test split** as EGNN / EGNN-PFP. See [`Metal_complex/results/natq_comparison_20260724.md`](./Metal_complex/results/natq_comparison_20260724.md).
 
-### QM9 (test MAE, n = 12,985)
+### QM9 (test MAE, n = 13,083)
 
 | Target | Unit | EGNN | EGNN-PFP |
 |---|---|---:|---:|
-| μ | D | 0.0285 | **0.0216** |
-| α | Bohr³ | 0.0610 | **0.0607** |
-| ε_HOMO | meV | 28.3 | **22.7** |
-| ε_LUMO | meV | 22.7 | **21.2** |
-| Δε | meV | 47.9 | **37.7** |
-| ⟨R²⟩ | Bohr² | **0.0651** | 0.165 |
-| ZPVE | meV | 1.61 | **1.33** |
-| U₀ | meV | 11.0 | **9.64** |
-| U | meV | 10.9 | **9.71** |
-| H | meV | 11.4 | **9.52** |
-| G | meV | 11.8 | **9.79** |
-| C_v | cal/mol·K | 0.0322 | **0.0269** |
+| μ | D | 0.0275 | **0.0235** |
+| α | Bohr³ | 0.0696 | **0.0647** |
+| ε_HOMO | meV | 28.4 | **22.9** |
+| ε_LUMO | meV | 23.0 | **21.6** |
+| Δε | meV | 47.5 | **38.4** |
+| ⟨R²⟩ | Bohr² | **0.0682** | 0.164 |
+| ZPVE | meV | 1.68 | **1.37** |
+| U₀ | meV | 11.3 | **9.41** |
+| U | meV | 11.8 | **9.30** |
+| H | meV | 11.7 | **9.62** |
+| G | meV | 11.4 | **10.6** |
+| C_v | cal/mol·K | 0.0335 | **0.0269** |
 
 ## Reproducing the results
 
@@ -93,6 +93,7 @@ GPUs: NVIDIA Tesla V100 (16/32 GB) and GeForce RTX 4080 SUPER.
 | Data | Source | Used by |
 |---|---|---|
 | QM9 | downloaded automatically by `torch_geometric.datasets.QM9` in `1_import_data.py` | `Organic/` |
+| QM9 split ([`Organic/splits/qm9_split.json`](./Organic/splits/qm9_split.json)) | split of Cormorant (Anderson et al. 2019) / EGNN (Satorras et al. 2021): 3,054 uncharacterized molecules removed, `np.random.seed(0)` permutation → 100,000 / 17,748 / 13,083; made by `make_qm9_split.py` and checked molecule by molecule against Cormorant's `gen_splits_gdb9()` | `Organic/` |
 | tmQMg structures and targets (`xyz/`, `tmQMg_properties_and_targets.csv`) | [uiocompcat/tmQMg](https://github.com/uiocompcat/tmQMg) | `Metal_complex/` |
 | tmQMg split (`split_ids.json`) | generated from the tmQMg CSV: 2,390 outliers listed in tmQMg's `scripts/outliers.txt` removed, then 80/10/10 split stratified by metal centre (seed 42) → 57,756 / 7,220 / 7,220 | `Metal_complex/` |
 | Wiberg bond orders (`tmQM_X*.BO.gz`) | [uiocompcat/tmQM](https://github.com/uiocompcat/tmQM) | `Metal_complex/` (EGNN-PFP only) |
@@ -108,7 +109,7 @@ The graph-building scripts import `build_node_features`, `build_edges` and `buil
 
 For each target folder, run the scripts in numerical order:
 
-- **QM9** (`Organic/QM9_*/scripts/`): `1_import_data.py` → `2_build_graph.py` → `3_train_baseline.py` → `4_train_pfp.py` (→ plotting/evaluation scripts where present)
+- **QM9** (`Organic/QM9_*/scripts/`): `1_import_data.py` → `2_build_graph.py` → `Organic/splits/resplit_graphs.py` (Cormorant / EGNN split) → `3_train_baseline.py` → `4_train_pfp.py` (→ plotting/evaluation scripts where present)
 - **tmQMg** (`Metal_complex/tmQMg_*/scripts/`): `01_make_graph.py` → `02_train_egnn_pfp_richdec_bs96.py` / `03_train_egnn_baseline_richdec_bs96.py`
 
 A single GPU is sufficient; each training run writes its checkpoints, history and parity plots to the output directory set in the script.

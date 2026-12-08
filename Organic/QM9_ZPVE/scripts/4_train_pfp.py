@@ -540,7 +540,7 @@ def plot_training_history(history, output_dir):
 def main():
     # 絶対パス設定
     QM9_ZPVE_DIR = "/home/users/uchiyama/QM9_ZPVE"
-    GRAPH_DIR = os.path.join(QM9_ZPVE_DIR, "graphs_ZPVE_qm9_B3LYP_pfp_perfect")
+    GRAPH_DIR = os.path.join(QM9_ZPVE_DIR, "graphs_ZPVE_qm9_B3LYP_pfp_official")
     OUTPUT_DIR = "/home/users/uchiyama/QM9_ZPVE/training_pfp_ZPVE_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

@@ -532,7 +532,7 @@ def plot_training_history(history, output_dir):
 def main():
     # 絶対パス設定
     QM9_R2_DIR = "/home/users/uchiyama/QM9_R2"
-    GRAPH_DIR = os.path.join(QM9_R2_DIR, "graphs_r2_qm9_B3LYP_pfp_perfect")
+    GRAPH_DIR = os.path.join(QM9_R2_DIR, "graphs_r2_qm9_B3LYP_pfp_official")
     OUTPUT_DIR = os.path.join(QM9_R2_DIR, "training_pfp_r2_egnn_official_128_attention_perfect_0112")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

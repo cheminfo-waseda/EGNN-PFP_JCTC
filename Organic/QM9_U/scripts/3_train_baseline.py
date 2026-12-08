@@ -545,7 +545,7 @@ def main():
     QM9_DIR = "/home/users/uchiyama/QM9_U"
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
-    GRAPH_DIR = "/home/users/uchiyama/QM9_U/graphs_U_qm9_B3LYP_baseline_perfect"
+    GRAPH_DIR = "/home/users/uchiyama/QM9_U/graphs_U_qm9_B3LYP_baseline_official"
     OUTPUT_DIR = "/home/users/uchiyama/QM9_U/training_baseline_U_origbs96_20260930"
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

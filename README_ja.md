@@ -6,15 +6,15 @@
 
 > R. Uchiyama, Y. Nakajima, Y. Tanaka, J. Seino, *Impact of Local Descriptors Derived from Machine Learning Potentials in Graph Neural Networks for Molecular Property Prediction*, [arXiv:2602.03046](https://arxiv.org/abs/2602.03046)(*J. Chem. Theory Comput.* 投稿中)
 
-arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQM(5物性)** から **tmQMg(8物性)** に置き換えたことと、tmQMg論文の参照モデル u-NatQ / d-NatQ との比較を加えたことです。QM9は24モデルすべてを統一した条件(batch 96、学習率 5×10⁻⁴、early stoppingなしの1,000 epoch)で学習し直し、test setのMAEを示しています。
+arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQM(5物性)** から **tmQMg(8物性)** に置き換えたことと、tmQMg論文の参照モデル u-NatQ / d-NatQ との比較を加えたことです。QM9は24モデルすべてを統一した条件(batch 96、学習率 5×10⁻⁴、early stoppingなしの1,000 epoch)で学習し直し(分割は Cormorant / EGNN の 100,000 / 17,748 / 13,083)、test setのMAEを示しています。
 
 ## 構成
 
 | ディレクトリ | 対象 | データセット | 内容 |
 |---|---|---|---|
-| [`Organic/`](./Organic) | 有機小分子 | QM9, 12物性 | スクリプト |
-| [`Metal_complex/`](./Metal_complex) | 遷移金属錯体 | tmQMg, 8物性 | スクリプト, 学習済みモデル, 比較結果 |
-| [`paper/`](./paper) | — | — | 論文情報 |
+| [`Organic/`](./Organic) | 有機小分子 | QM9, 12物性 | スクリプト, 分割, test setの予測値 |
+| [`Metal_complex/`](./Metal_complex) | 遷移金属錯体 | tmQMg, 8物性 | スクリプト, 学習済みモデル, 分割, test setの予測値, 比較結果 |
+| [`paper/`](./paper) | — | — | 論文情報, Figure 2 の作図スクリプト |
 
 物性ごとにフォルダがあり(例: `Organic/QM9_HOMO/`, `Metal_complex/tmQMg_homo/`)、各READMEにスクリプト・設定・結果を記載しています。元データ・PFP記述子・構築済みグラフは含めていません([データ](#2-データ)を参照)。
 
@@ -53,22 +53,22 @@ arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQ
 
 u-NatQ / d-NatQ は tmQMg論文([Kneiding et al., *Digital Discovery* 2023](https://doi.org/10.1039/D2DD00129B))のGilmer-MPNNモデルです。元のコードを使い、EGNN / EGNN-PFPと**同一のtrain/validation/test split**で本研究側が再学習しました。詳細は [`Metal_complex/results/natq_comparison_20260724.md`](./Metal_complex/results/natq_comparison_20260724.md) を参照してください。
 
-### QM9(test MAE, n = 12,985)
+### QM9(test MAE, n = 13,083)
 
 | 物性 | 単位 | EGNN | EGNN-PFP |
 |---|---|---:|---:|
-| μ | D | 0.0285 | **0.0216** |
-| α | Bohr³ | 0.0610 | **0.0607** |
-| ε_HOMO | meV | 28.3 | **22.7** |
-| ε_LUMO | meV | 22.7 | **21.2** |
-| Δε | meV | 47.9 | **37.7** |
-| ⟨R²⟩ | Bohr² | **0.0651** | 0.165 |
-| ZPVE | meV | 1.61 | **1.33** |
-| U₀ | meV | 11.0 | **9.64** |
-| U | meV | 10.9 | **9.71** |
-| H | meV | 11.4 | **9.52** |
-| G | meV | 11.8 | **9.79** |
-| C_v | cal/mol·K | 0.0322 | **0.0269** |
+| μ | D | 0.0275 | **0.0235** |
+| α | Bohr³ | 0.0696 | **0.0647** |
+| ε_HOMO | meV | 28.4 | **22.9** |
+| ε_LUMO | meV | 23.0 | **21.6** |
+| Δε | meV | 47.5 | **38.4** |
+| ⟨R²⟩ | Bohr² | **0.0682** | 0.164 |
+| ZPVE | meV | 1.68 | **1.37** |
+| U₀ | meV | 11.3 | **9.41** |
+| U | meV | 11.8 | **9.30** |
+| H | meV | 11.7 | **9.62** |
+| G | meV | 11.4 | **10.6** |
+| C_v | cal/mol·K | 0.0335 | **0.0269** |
 
 ## 再現手順
 
@@ -93,6 +93,7 @@ GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 | データ | 入手先 | 使用箇所 |
 |---|---|---|
 | QM9 | `1_import_data.py` 内の `torch_geometric.datasets.QM9` が自動でダウンロード | `Organic/` |
+| QM9の分割([`Organic/splits/qm9_split.json`](./Organic/splits/qm9_split.json)) | Cormorant(Anderson et al. 2019)/ EGNN(Satorras et al. 2021)の分割。uncharacterized の 3,054 分子を除き、`np.random.seed(0)` の並べ替えで 100,000 / 17,748 / 13,083。`make_qm9_split.py` で作成し、Cormorant の `gen_splits_gdb9()` と分子単位で一致を確認 | `Organic/` |
 | tmQMgの構造と物性値(`xyz/`, `tmQMg_properties_and_targets.csv`) | [uiocompcat/tmQMg](https://github.com/uiocompcat/tmQMg) | `Metal_complex/` |
 | tmQMgのsplit(`split_ids.json`) | tmQMgのCSVから作成。tmQMgの `scripts/outliers.txt` にある外れ値2,390件を除外し、金属中心で層化した80/10/10分割(seed 42)→ 57,756 / 7,220 / 7,220 | `Metal_complex/` |
 | Wiberg結合次数(`tmQM_X*.BO.gz`) | [uiocompcat/tmQM](https://github.com/uiocompcat/tmQM) | `Metal_complex/`(EGNN-PFPのみ) |
@@ -108,7 +109,7 @@ GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
 物性フォルダごとに、番号順にスクリプトを実行します。
 
-- **QM9**(`Organic/QM9_*/scripts/`): `1_import_data.py` → `2_build_graph.py` → `3_train_baseline.py` → `4_train_pfp.py`(→ 作図・評価スクリプトがあれば実行)
+- **QM9**(`Organic/QM9_*/scripts/`): `1_import_data.py` → `2_build_graph.py` → `Organic/splits/resplit_graphs.py`(Cormorant / EGNN の分割) → `3_train_baseline.py` → `4_train_pfp.py`(→ 作図・評価スクリプトがあれば実行)
 - **tmQMg**(`Metal_complex/tmQMg_*/scripts/`): `01_make_graph.py` → `02_train_egnn_pfp_richdec_bs96.py` / `03_train_egnn_baseline_richdec_bs96.py`
 
 GPU 1枚で実行できます。チェックポイント、学習履歴、parity plotはスクリプトで指定した出力先に保存されます。

@@ -502,7 +502,7 @@ def plot_training_history(history, output_dir):
 def main():
     # 絶対パス設定
     QM9_HOMO_DIR = "/home/users/uchiyama/QM9_HOMO"
-    GRAPH_DIR = os.path.join(QM9_HOMO_DIR, "graphs_HOMO_qm9_B3LYP_pfp_perfect")
+    GRAPH_DIR = os.path.join(QM9_HOMO_DIR, "graphs_HOMO_qm9_B3LYP_pfp_official")
     OUTPUT_DIR = os.path.join(QM9_HOMO_DIR, "training_pfp_HOMO_egnn_official_128_attention_perfect_0110")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
