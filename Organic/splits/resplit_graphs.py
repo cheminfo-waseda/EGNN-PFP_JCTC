@@ -16,27 +16,28 @@ import sys
 import torch
 from torch_geometric.datasets import QM9
 
-src, dst, split_json, qm9_root = sys.argv[1:5]
-split = {s: [f"mol_{i:06d}.xyz" for i in v["pyg_index"]]
-         for s, v in json.load(open(split_json)).items() if s in ("train", "val", "test")}
-ds = QM9(qm9_root)
-pos_all, slices = ds._data.pos, ds.slices["pos"]
+if __name__ == "__main__":
+    src, dst, split_json, qm9_root = sys.argv[1:5]
+    split = {s: [f"mol_{i:06d}.xyz" for i in v["pyg_index"]]
+             for s, v in json.load(open(split_json)).items() if s in ("train", "val", "test")}
+    ds = QM9(qm9_root)
+    pos_all, slices = ds._data.pos, ds.slices["pos"]
 
-graphs = {}
-for s in ["train", "val", "test"]:
-    for g in torch.load(os.path.join(src, f"{s}_graphs.pt"), weights_only=False):
-        graphs[g.mol_id] = g
-assert len(graphs) == 130831, len(graphs)
-bad = 0
-for name, g in graphs.items():
-    i = int(name[4:10])
-    p = pos_all[slices[i]:slices[i + 1]]
-    if p.shape != g.pos.shape or (p - g.pos.float()).abs().max() > 1e-4:
-        bad += 1
-assert bad == 0, f"{bad} graphs do not match PyG QM9 coordinates"
-os.makedirs(dst, exist_ok=True)
-for s in ["train", "val", "test"]:
-    torch.save([graphs[m] for m in split[s]], os.path.join(dst, f"{s}_graphs.pt"))
-json.dump({"source": src, "split": "Cormorant/EGNN official (seed 0)",
-           "sizes": {s: len(split[s]) for s in split}}, open(os.path.join(dst, "split_info.json"), "w"), indent=2)
-print(dst, {s: len(split[s]) for s in split}, "coords OK")
+    graphs = {}
+    for s in ["train", "val", "test"]:
+        for g in torch.load(os.path.join(src, f"{s}_graphs.pt"), weights_only=False):
+            graphs[g.mol_id] = g
+    assert len(graphs) == 130831, len(graphs)
+    bad = 0
+    for name, g in graphs.items():
+        i = int(name[4:10])
+        p = pos_all[slices[i]:slices[i + 1]]
+        if p.shape != g.pos.shape or (p - g.pos.float()).abs().max() > 1e-4:
+            bad += 1
+    assert bad == 0, f"{bad} graphs do not match PyG QM9 coordinates"
+    os.makedirs(dst, exist_ok=True)
+    for s in ["train", "val", "test"]:
+        torch.save([graphs[m] for m in split[s]], os.path.join(dst, f"{s}_graphs.pt"))
+    json.dump({"source": src, "split": "Cormorant/EGNN official (seed 0)",
+               "sizes": {s: len(split[s]) for s in split}}, open(os.path.join(dst, "split_info.json"), "w"), indent=2)
+    print(dst, {s: len(split[s]) for s in split}, "coords OK")
