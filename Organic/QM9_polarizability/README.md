@@ -25,6 +25,16 @@ Run in this order (see the [top-level README](../../README.md#reproducing-the-re
 | `scripts/3_train_baseline.py` | Train EGNN without PFP descriptors |
 | `scripts/4_train_pfp.py` | Train EGNN-PFP |
 
+## Trained models
+
+```
+models/
+├── best_pfp_model.pth        # EGNN-PFP checkpoint
+└── best_baseline_model.pth   # EGNN baseline checkpoint
+```
+
+Checkpoints of the epoch with the lowest validation MAE within 1,000 epochs (baseline: epoch 755, EGNN-PFP: epoch 774; stored in the `epoch` key). Each `.pth` is a dict with `model_state_dict`, `optimizer_state_dict`, `val_mae`, `history` and the target normalization (`mean`, `mad`); the model classes are defined in the corresponding training script. Test-set predictions of these models are in [`../results/predictions/`](../results/predictions).
+
 ## Training settings (as in the scripts)
 
 - Optimizer: Adam (β₁ = 0.9, β₂ = 0.999), initial learning rate 5e-4, weight decay 1e-16 (effectively none), cosine annealing to 1e-7 over 1,000 epochs; no early stopping, the epoch with the lowest validation MAE is kept

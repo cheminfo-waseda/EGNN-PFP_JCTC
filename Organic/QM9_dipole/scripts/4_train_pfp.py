@@ -6,6 +6,12 @@ QM9 B3LYP 双極子モーメント予測 - EGNN×PFP
 EGNN公式実装の忠実な再現 + PFP記述子
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -501,7 +507,7 @@ def plot_training_history(history, output_dir):
 
 def main():
     # 絶対パス設定
-    QM9_DIPOLE_DIR = "/home/users/uchiyama/QM9_dipole"
+    QM9_DIPOLE_DIR = os.path.join(DATA_DIR, "QM9_dipole")
     GRAPH_DIR = os.path.join(QM9_DIPOLE_DIR, "graphs_dipole_qm9_B3LYP_pfp_official")
     OUTPUT_DIR = os.path.join(QM9_DIPOLE_DIR, "training_pfp_B3LYP_egnn_official_128_attention_perfect_0115")
     os.makedirs(OUTPUT_DIR, exist_ok=True)

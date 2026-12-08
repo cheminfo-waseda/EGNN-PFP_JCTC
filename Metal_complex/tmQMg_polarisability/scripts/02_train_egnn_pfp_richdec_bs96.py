@@ -6,6 +6,12 @@ tmQMg Polarisability予測 - EGNN×PFP+BO
 Pooling: add（extensive量）
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch, torch.nn as nn, torch.optim as optim
 from torch_geometric.data import DataLoader
 from torch_geometric.nn import MessagePassing
@@ -112,7 +118,7 @@ def validate_epoch(model, dataloader, device):
 
 
 def main():
-    TMQMG_DIR = "/home/users/uchiyama/tmQMg_EGNN-PFP/polarisability"
+    TMQMG_DIR = os.path.join(DATA_DIR, "tmQMg_EGNN-PFP/polarisability")
     GRAPH_DIR = os.path.join(TMQMG_DIR, "graphs_pfp")
     OUTPUT_DIR = os.path.join(TMQMG_DIR, "training_pfp_coordOFF_richdec_bs96")
     os.makedirs(OUTPUT_DIR, exist_ok=True)

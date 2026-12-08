@@ -6,6 +6,12 @@ QM9 U Baseline - プロット再作成スクリプト
 保存済みのチェックポイントからプロットのみ作成
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch
 import numpy as np
 import matplotlib.pyplot as plt
@@ -14,8 +20,8 @@ import json
 from sklearn.metrics import r2_score
 
 # パス設定
-CHECKPOINT_PATH = "/home/users/uchiyama/QM9_U/QM9_u_training_pfp_egnn_128_attention_perfect_0110/checkpoint_epoch_1000.pth"
-OUTPUT_DIR = "/home/users/uchiyama/QM9_U/training_baseline_U_egnn_1216"
+CHECKPOINT_PATH = os.path.join(DATA_DIR, "QM9_U/QM9_u_training_pfp_egnn_128_attention_perfect_0110/checkpoint_epoch_1000.pth")
+OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_U/training_baseline_U_egnn_1216")
 
 print("="*70)
 print("QM9 U Baseline - プロット再作成")

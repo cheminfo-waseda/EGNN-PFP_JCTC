@@ -6,6 +6,12 @@ QM9 B3LYP 双極子モーメント予測 - テストセット誤差ヒストグ�
 EGNN Baseline vs EGNN×PFP
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch
 import torch.nn as nn
 from torch_geometric.data import DataLoader
@@ -788,7 +794,7 @@ Percentile Analysis (Absolute Error)
 # =============================================
 
 def main():
-    QM9_DIPOLE_DIR = "/home/users/uchiyama/QM9_dipole"
+    QM9_DIPOLE_DIR = os.path.join(DATA_DIR, "QM9_dipole")
     
     # モデルパス
     BASELINE_MODEL_PATH = os.path.join(QM9_DIPOLE_DIR, 

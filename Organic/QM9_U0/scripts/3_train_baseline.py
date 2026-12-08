@@ -8,6 +8,12 @@ PFP版グラフからone-hot特徴のみを抽出して使用
 単位: meV
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
@@ -542,11 +548,11 @@ def plot_predictions(predictions, targets, epoch, mae, output_dir):
 # =============================================
 
 def main():
-    QM9_DIR = "/home/users/uchiyama/QM9_U0"
+    QM9_DIR = os.path.join(DATA_DIR, "QM9_U0")
     
     # ★PFP版のグラフを使用（ベースラインは特徴抽出時にone-hotのみ使う）
-    GRAPH_DIR = "/home/users/uchiyama/QM9_U0/graphs_U0_qm9_B3LYP_baseline_official"
-    OUTPUT_DIR = "/home/users/uchiyama/QM9_U0/training_baseline_U0_origbs96_20260930"
+    GRAPH_DIR = os.path.join(DATA_DIR, "QM9_U0/graphs_U0_qm9_B3LYP_baseline_official")
+    OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_U0/training_baseline_U0_origbs96_20260930")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')

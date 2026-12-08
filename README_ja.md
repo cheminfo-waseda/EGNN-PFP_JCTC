@@ -12,7 +12,7 @@ arXiv版からの変更点は、遷移金属錯体のベンチマークを **tmQ
 
 | ディレクトリ | 対象 | データセット | 内容 |
 |---|---|---|---|
-| [`Organic/`](./Organic) | 有機小分子 | QM9, 12物性 | スクリプト, 分割, test setの予測値 |
+| [`Organic/`](./Organic) | 有機小分子 | QM9, 12物性 | スクリプト, 学習済みモデル, 分割, test setの予測値 |
 | [`Metal_complex/`](./Metal_complex) | 遷移金属錯体 | tmQMg, 8物性 | スクリプト, 学習済みモデル, 分割, test setの予測値, 比較結果 |
 | [`paper/`](./paper) | — | — | 論文情報, Figure 2 の作図スクリプト |
 
@@ -74,7 +74,12 @@ u-NatQ / d-NatQ は tmQMg論文([Kneiding et al., *Digital Discovery* 2023](http
 
 ### 1. 環境
 
-実行時の環境は以下の通りです。
+実行時の環境は以下の通りで、[`requirements_qm9.txt`](./requirements_qm9.txt) と [`requirements_tmqmg.txt`](./requirements_tmqmg.txt) に書いてあります。QM9 と tmQMg で版が違う(例: PyTorch 2.0.1 / 2.3.1、NumPy 1.26 / 2.2)ので、環境は分けてください。
+
+```bash
+pip install -r requirements_qm9.txt     # Organic/(QM9)
+pip install -r requirements_tmqmg.txt   # Metal_complex/(tmQMg)
+```
 
 | パッケージ | QM9 | tmQMg |
 |---|---|---|
@@ -84,7 +89,7 @@ u-NatQ / d-NatQ は tmQMg論文([Kneiding et al., *Digital Discovery* 2023](http
 | torch-scatter | 2.1.2 | 2.1.2 |
 | NumPy | 1.26.4 | 2.2.6 |
 | pandas / scikit-learn | 2.3.3 / 1.7.2 | 2.3.3 / 1.7.2 |
-| matplotlib, tqdm | — | — |
+| matplotlib / tqdm | 3.10.6 / 4.67.1 | 3.10.9 / 4.68.4 |
 
 GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
@@ -101,7 +106,13 @@ GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
 ### 3. パスと補助モジュール
 
-スクリプトは研究室のクラスタ用に書かれており、各ファイルの冒頭に**絶対パス**(`/home/users/...`)があります(`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, 出力先など)。手元のデータの場所に書き換えてください。
+スクリプト中のデータのパス(`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, グラフと出力先など)は、環境変数 `EGNN_PFP_DATA_DIR` で指定するデータ用ディレクトリからの相対パスです。指定しない場合は、リポジトリ直下の `data/` を使います。
+
+```bash
+export EGNN_PFP_DATA_DIR=/path/to/your/data
+```
+
+その下の構成は研究室のクラスタでの配置(例: `QM9_G/graphs_G_qm9_B3LYP_pfp_official`、`tmQMg/...`)のままです。データをこの構成で置くか、各スクリプト冒頭のパスを書き換えてください。
 
 グラフ構築スクリプトは、補助モジュール `build_graph_utils.py`(`BASE_DIR` 経由で `sys.path` に追加)から `build_node_features`, `build_edges`, `build_edges_fully_connected` を読み込みます。これらは[手法の概要](#手法の概要)にあるノード・エッジ特徴を計算する関数です。
 
@@ -114,7 +125,7 @@ GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
 GPU 1枚で実行できます。チェックポイント、学習履歴、parity plotはスクリプトで指定した出力先に保存されます。
 
-### 5. tmQMg学習済みモデルの利用
+### 5. 学習済みモデルの利用
 
 ```python
 import torch
@@ -123,6 +134,15 @@ ckpt = torch.load("Metal_complex/tmQMg_homo/models/best_pfp_model.pth", map_loca
 # 対応する学習スクリプト内のクラスでモデルを作ってから読み込む。例:
 #   model = EGNN_PFP_HOMO(input_dim=261, hidden_dim=128, edge_dim=5, num_layers=7)
 #   model.load_state_dict(ckpt["model_state_dict"])
+```
+
+QM9(`Organic/QM9_*/models/`)の24モデルのチェックポイントには、MAD正規化で学習した物性について `mean` と `mad` も入っています。
+
+```python
+ckpt = torch.load("Organic/QM9_HOMO/models/best_pfp_model.pth", map_location="cpu", weights_only=False)
+# キー: epoch, model_state_dict, optimizer_state_dict, train_loss, train_mae, val_mae, history(+ mean, mad)
+#   model = EGNN_Official(in_node_nf=261, in_edge_nf=4, hidden_nf=128, n_layers=7, attention=True, node_attr=True)
+#   (baseline は in_node_nf=5。3_train_baseline.py / 4_train_pfp.py を参照)
 ```
 
 ## 引用

@@ -8,10 +8,16 @@ tmQMg HOMO-LUMOギャップ予測用グラフデータ作成
 - 層化分割はsplit_ids.jsonから読み込み
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import sys
 import os
 
-BASE_DIR = "/home/users/uchiyama/AEC_v6/MEC_v1"
+BASE_DIR = os.path.join(DATA_DIR, "AEC_v6/MEC_v1")
 sys.path.insert(0, BASE_DIR)
 
 import pandas as pd
@@ -37,14 +43,14 @@ ATOMIC_NUMBERS = {
 }
 
 # ===== パス設定 =====
-TMQMG_BASE_DIR = "/home/users/uchiyama/tmQMg_EGNN-PFP/homo_lumo_gap"
-TMQMG_DATA_DIR = "/home/users/uchiyama/tmQMg/data"
+TMQMG_BASE_DIR = os.path.join(DATA_DIR, "tmQMg_EGNN-PFP/homo_lumo_gap")
+TMQMG_DATA_DIR = os.path.join(DATA_DIR, "tmQMg/data")
 
 PFP_DESCRIPTOR_PATHS = [
-    "/home/users/uchiyama/tmQM_dipole/tmQMg_metal_part1.npz",
-    "/home/users/uchiyama/tmQM_dipole/tmQMg_metal_part2.npz",
+    os.path.join(DATA_DIR, "tmQM_dipole/tmQMg_metal_part1.npz"),
+    os.path.join(DATA_DIR, "tmQM_dipole/tmQMg_metal_part2.npz"),
 ]
-BOND_ORDER_FILE = "/home/users/uchiyama/tmQM_dipole/bond_orders_tmqm.pkl"
+BOND_ORDER_FILE = os.path.join(DATA_DIR, "tmQM_dipole/bond_orders_tmqm.pkl")
 
 XYZ_DIR = os.path.join(TMQMG_DATA_DIR, "xyz")
 CSV_PATH = os.path.join(TMQMG_DATA_DIR, "tmQMg_properties_and_targets.csv")

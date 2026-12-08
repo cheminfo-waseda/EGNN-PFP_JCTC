@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import sys
 import os
 
 # MEC_v1ディレクトリをパスに追加（build_graph_utils.pyがある場所）
-BASE_DIR = "/home/users/uchiyama/AEC_v6/MEC_v1"
+BASE_DIR = os.path.join(DATA_DIR, "AEC_v6/MEC_v1")
 sys.path.insert(0, BASE_DIR)
 
 import numpy as np
@@ -18,9 +24,9 @@ import re
 import json
 
 # ===== 絶対パス設定 =====
-QM9_HOMO_DIR = "/home/users/uchiyama/QM9_HOMO"
+QM9_HOMO_DIR = os.path.join(DATA_DIR, "QM9_HOMO")
 XYZ_DIR = os.path.join(QM9_HOMO_DIR, "qm9_xyz_homo") # XYZファイルがあるフォルダ
-DESCRIPTOR_B3LYP_PATH = "/home/users/uchiyama/QM9_dipole/pfp_descriptors_qm9_B3LYP.npz"
+DESCRIPTOR_B3LYP_PATH = os.path.join(DATA_DIR, "QM9_dipole/pfp_descriptors_qm9_B3LYP.npz")
 
 # 出力ディレクトリ（2種類）
 OUTPUT_DIR_BASELINE = os.path.join(QM9_HOMO_DIR, "graphs_HOMO_qm9_B3LYP_baseline_perfect")

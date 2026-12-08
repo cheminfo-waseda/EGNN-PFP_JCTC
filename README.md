@@ -12,7 +12,7 @@ Compared with the arXiv preprint, this version replaces the transition-metal-com
 
 | Directory | Molecules | Dataset | Contents |
 |---|---|---|---|
-| [`Organic/`](./Organic) | Small organic molecules | QM9, 12 targets | scripts, split, test-set predictions |
+| [`Organic/`](./Organic) | Small organic molecules | QM9, 12 targets | scripts, trained models, split, test-set predictions |
 | [`Metal_complex/`](./Metal_complex) | Transition-metal complexes | tmQMg, 8 targets | scripts, trained models, split, test-set predictions, comparison results |
 | [`paper/`](./paper) | — | — | bibliographic information, Figure 2 script |
 
@@ -74,7 +74,12 @@ u-NatQ / d-NatQ are the Gilmer-MPNN models of the tmQMg paper ([Kneiding et al.,
 
 ### 1. Environment
 
-The scripts were run with:
+The scripts were run with the versions below; they are listed in [`requirements_qm9.txt`](./requirements_qm9.txt) and [`requirements_tmqmg.txt`](./requirements_tmqmg.txt). Use separate environments, since the two differ (e.g. PyTorch 2.0.1 / 2.3.1, NumPy 1.26 / 2.2):
+
+```bash
+pip install -r requirements_qm9.txt     # Organic/ (QM9)
+pip install -r requirements_tmqmg.txt   # Metal_complex/ (tmQMg)
+```
 
 | Package | QM9 | tmQMg |
 |---|---|---|
@@ -84,7 +89,7 @@ The scripts were run with:
 | torch-scatter | 2.1.2 | 2.1.2 |
 | NumPy | 1.26.4 | 2.2.6 |
 | pandas / scikit-learn | 2.3.3 / 1.7.2 | 2.3.3 / 1.7.2 |
-| matplotlib, tqdm | — | — |
+| matplotlib / tqdm | 3.10.6 / 4.67.1 | 3.10.9 / 4.68.4 |
 
 GPUs: NVIDIA Tesla V100 (16/32 GB) and GeForce RTX 4080 SUPER.
 
@@ -101,7 +106,13 @@ GPUs: NVIDIA Tesla V100 (16/32 GB) and GeForce RTX 4080 SUPER.
 
 ### 3. Paths and helper module
 
-The scripts were written for our cluster and contain **absolute paths** (e.g. `/home/users/...`) near the top of each file (`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, output directories). Edit them to point to your own copies of the data.
+All data paths in the scripts (`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, graph and output directories) are relative to a data directory set by the environment variable `EGNN_PFP_DATA_DIR` (default: `data/` at the top of this repository):
+
+```bash
+export EGNN_PFP_DATA_DIR=/path/to/your/data
+```
+
+The sub-paths follow the layout on our cluster (e.g. `QM9_G/graphs_G_qm9_B3LYP_pfp_official`, `tmQMg/...`); place your data accordingly or edit the sub-paths near the top of each script.
 
 The graph-building scripts import `build_node_features`, `build_edges` and `build_edges_fully_connected` from a helper module `build_graph_utils.py` (added to `sys.path` via `BASE_DIR`). These functions compute the node and edge features described in [Method in brief](#method-in-brief).
 
@@ -114,7 +125,7 @@ For each target folder, run the scripts in numerical order:
 
 A single GPU is sufficient; each training run writes its checkpoints, history and parity plots to the output directory set in the script.
 
-### 5. Using the trained tmQMg models
+### 5. Using the trained models
 
 ```python
 import torch
@@ -123,6 +134,15 @@ ckpt = torch.load("Metal_complex/tmQMg_homo/models/best_pfp_model.pth", map_loca
 # Build the model with the class defined in the matching training script, e.g.
 #   model = EGNN_PFP_HOMO(input_dim=261, hidden_dim=128, edge_dim=5, num_layers=7)
 #   model.load_state_dict(ckpt["model_state_dict"])
+```
+
+For QM9 (`Organic/QM9_*/models/`), the checkpoints of the 24 models also hold `mean` and `mad` for the targets trained with MAD normalization:
+
+```python
+ckpt = torch.load("Organic/QM9_HOMO/models/best_pfp_model.pth", map_location="cpu", weights_only=False)
+# ckpt keys: epoch, model_state_dict, optimizer_state_dict, train_loss, train_mae, val_mae, history (+ mean, mad)
+#   model = EGNN_Official(in_node_nf=261, in_edge_nf=4, hidden_nf=128, n_layers=7, attention=True, node_attr=True)
+#   (baseline: in_node_nf=5; see 3_train_baseline.py / 4_train_pfp.py)
 ```
 
 ## Citation

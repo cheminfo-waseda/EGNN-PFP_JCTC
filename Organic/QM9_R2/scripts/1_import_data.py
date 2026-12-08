@@ -11,6 +11,12 @@ QM9データセットから電子密度二乗平均回転半径 (R², bohr²) �
 """
 
 import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
+import os
 from torch_geometric.datasets import QM9
 
 print("="*60)
@@ -29,7 +35,7 @@ print(f"✓ Loaded {len(dataset)} molecules.")
 # 2. 出力ディレクトリの設定
 # ==============================================================
 
-output_dir = "/home/users/uchiyama/QM9_R2/qm9_xyz_R2"
+output_dir = os.path.join(DATA_DIR, "QM9_R2/qm9_xyz_R2")
 os.makedirs(output_dir, exist_ok=True)
 
 # ==============================================================

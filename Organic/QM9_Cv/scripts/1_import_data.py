@@ -9,6 +9,12 @@ PyTorch GeometricのQM9データセットから定積熱容量 Cv を抽出し�
 """
 
 import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
+import os
 import logging
 import urllib.request
 import numpy as np
@@ -18,7 +24,7 @@ from torch_geometric.datasets import QM9
 # 1. 設定
 # ==============================================================
 
-OUTPUT_DIR = "/home/users/uchiyama/QM9_Cv/qm9_xyz_Cv"
+OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_Cv/qm9_xyz_Cv")
 DATA_DIR = "./data/QM9_raw"
 
 # atomref.txt のURL

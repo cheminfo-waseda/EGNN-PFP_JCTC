@@ -7,6 +7,12 @@
 """
 
 import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
+import os
 import logging
 from torch_geometric.datasets import QM9
 from tqdm import tqdm
@@ -15,7 +21,7 @@ from tqdm import tqdm
 # 1. 設定
 # ==============================================================
 
-OUTPUT_DIR = "/home/users/uchiyama/QM9_H/qm9_xyz_h"
+OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_H/qm9_xyz_h")
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 
 # 原子参照エネルギー (単位: Hartree) - Enthalpy H at 298.15K

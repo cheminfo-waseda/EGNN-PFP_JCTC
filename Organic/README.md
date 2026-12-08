@@ -33,8 +33,11 @@ QM9_xxx/
     ├── 2_build_graph.py     # baseline / PFP graphs (provisional random split, seed 42)
     ├── 3_train_baseline.py  # EGNN without PFP descriptors
     └── 4_train_pfp.py       # EGNN-PFP
+└── models/
+    ├── best_pfp_model.pth       # EGNN-PFP checkpoint
+    └── best_baseline_model.pth  # EGNN baseline checkpoint
 ```
 
 The split is in [`splits/`](./splits) and the test-set predictions and metrics of the 24 models in [`results/`](./results).
 
-Some folders contain additional plotting/evaluation scripts (`5_*.py`, `6_*.py`). Data, PFP descriptors (256-dim, ωB97XD mode), graphs and checkpoints are not included; see the [top-level README](../README.md#reproducing-the-results).
+Some folders contain additional plotting/evaluation scripts (`5_*.py`, `6_*.py`). Data, PFP descriptors (256-dim, ωB97XD mode), and graphs are not included; see the [top-level README](../README.md#reproducing-the-results).

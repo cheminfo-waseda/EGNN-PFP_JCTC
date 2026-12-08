@@ -7,6 +7,12 @@ QM9 B3LYP ZPVE (Zero-point vibrational energy) テスト - EGNN×PFP
 単位: meV
 """
 
+import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
 import torch
 import torch.nn as nn
 from torch_geometric.data import DataLoader
@@ -491,9 +497,9 @@ def plot_comprehensive_results(results, output_dir, property_name="ZPVE", paper_
 
 def main():
     # パス設定
-    QM9_ZPVE_DIR = "/home/users/uchiyama/QM9_ZPVE"
-    GRAPH_DIR = "/home/users/uchiyama/QM9_ZPVE/graphs_zpve_qm9_B3LYP_pfp"
-    MODEL_DIR = "/home/users/uchiyama/QM9_ZPVE/QM9_ZPVE_training_pfp_egnn_1219"
+    QM9_ZPVE_DIR = os.path.join(DATA_DIR, "QM9_ZPVE")
+    GRAPH_DIR = os.path.join(DATA_DIR, "QM9_ZPVE/graphs_zpve_qm9_B3LYP_pfp")
+    MODEL_DIR = os.path.join(DATA_DIR, "QM9_ZPVE/QM9_ZPVE_training_pfp_egnn_1219")
     OUTPUT_DIR = os.path.join(MODEL_DIR, "test_results")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     

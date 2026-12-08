@@ -8,6 +8,12 @@ PyGの仕様(eV)に合わせて、Hartreeに変換するバージョン
 """
 
 import os
+# Data, descriptors, graphs and outputs live under EGNN_PFP_DATA_DIR (default: <repository>/data).
+# Relative paths below follow the layout used on our cluster; adjust them to your copies of the data.
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
+
+import os
 import logging
 from torch_geometric.datasets import QM9
 from tqdm import tqdm
@@ -16,7 +22,7 @@ from tqdm import tqdm
 # 1. 設定
 # ==============================================================
 
-OUTPUT_DIR = "/home/users/uchiyama/QM9_ZPVE/qm9_xyz_zpve"
+OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_ZPVE/qm9_xyz_zpve")
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(message)s')
 
 # ZPVE (零点振動エネルギー) の原子参照値

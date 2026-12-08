@@ -34,8 +34,11 @@ QM9_xxx/
     ├── 2_build_graph.py     # baseline用・PFP用グラフ(仮のランダム分割、seed 42)
     ├── 3_train_baseline.py  # PFP記述子なしのEGNN
     └── 4_train_pfp.py       # EGNN-PFP
+└── models/
+    ├── best_pfp_model.pth       # EGNN-PFP チェックポイント
+    └── best_baseline_model.pth  # EGNN baseline チェックポイント
 ```
 
 分割は [`splits/`](./splits)、24 モデルの test set の予測値と指標は [`results/`](./results) にあります。
 
-一部のフォルダには作図・評価用スクリプト(`5_*.py`, `6_*.py`)もあります。元データ・PFP記述子(256次元, ωB97XDモード)・グラフ・チェックポイントは含めていません。[トップのREADME](../README_ja.md#再現手順)を参照してください。
+一部のフォルダには作図・評価用スクリプト(`5_*.py`, `6_*.py`)もあります。元データ・PFP記述子(256次元, ωB97XDモード)・グラフは含めていません。[トップのREADME](../README_ja.md#再現手順)を参照してください。

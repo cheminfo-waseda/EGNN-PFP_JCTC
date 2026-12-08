@@ -27,6 +27,16 @@ test set（13,083分子）でのMAE。validation MAEが最小のモデルを使�
 | `scripts/3_train_baseline.py` | PFP記述子なしのEGNNを学習 |
 | `scripts/4_train_pfp.py` | EGNN-PFPを学習 |
 
+## 学習済みモデル
+
+```
+models/
+├── best_pfp_model.pth        # EGNN-PFP チェックポイント
+└── best_baseline_model.pth   # EGNN baseline チェックポイント
+```
+
+1,000 epochのうちvalidation MAEが最小のepochのチェックポイントです(baseline: epoch 970, EGNN-PFP: epoch 955。`epoch` キーに記録)。`.pth` は `model_state_dict`, `optimizer_state_dict`, `val_mae`, `history`、目的変数の正規化に使った `mean` と `mad`を持つdictで、モデルクラスは対応する学習スクリプト内で定義されています。これらのモデルのtest setの予測値は [`../results/predictions/`](../results/predictions) にあります。
+
 ## 学習設定(スクリプトの値)
 
 - 最適化: Adam(β₁ = 0.9, β₂ = 0.999)、初期学習率 5e-4、weight decay 1e-16(実質なし)、cosine annealingで1,000 epochかけて1e-7まで。early stoppingなし、validation MAEが最小のepochのモデルを採用
