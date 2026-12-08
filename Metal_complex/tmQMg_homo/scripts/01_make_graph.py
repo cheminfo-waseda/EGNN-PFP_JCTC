@@ -17,7 +17,7 @@ DATA_DIR = os.environ.get("EGNN_PFP_DATA_DIR", os.path.join(REPO_ROOT, "data"))
 import sys
 import os
 
-BASE_DIR = os.path.join(DATA_DIR, "AEC_v6/MEC_v1")
+BASE_DIR = os.path.join(REPO_ROOT, "common")  # location of build_graph_utils.py
 sys.path.insert(0, BASE_DIR)
 
 import pandas as pd

@@ -28,7 +28,7 @@ print("="*60)
 # ==============================================================
 
 print("\n🔹 Loading QM9 dataset...")
-dataset = QM9(root='data/QM9')
+dataset = QM9(root=os.path.join(DATA_DIR, "QM9"))
 print(f"✓ Loaded {len(dataset)} molecules.")
 
 # ==============================================================

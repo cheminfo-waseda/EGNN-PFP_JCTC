@@ -106,7 +106,7 @@ GPUs: NVIDIA Tesla V100 (16/32 GB) and GeForce RTX 4080 SUPER.
 
 ### 3. Paths and helper module
 
-All data paths in the scripts (`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, graph and output directories) are relative to a data directory set by the environment variable `EGNN_PFP_DATA_DIR` (default: `data/` at the top of this repository):
+All data paths in the scripts (`TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, graph and output directories) are relative to a data directory set by the environment variable `EGNN_PFP_DATA_DIR` (default: `data/` at the top of this repository):
 
 ```bash
 export EGNN_PFP_DATA_DIR=/path/to/your/data
@@ -114,7 +114,7 @@ export EGNN_PFP_DATA_DIR=/path/to/your/data
 
 The sub-paths follow the layout on our cluster (e.g. `QM9_G/graphs_G_qm9_B3LYP_pfp_official`, `tmQMg/...`); place your data accordingly or edit the sub-paths near the top of each script.
 
-The graph-building scripts import `build_node_features`, `build_edges` and `build_edges_fully_connected` from a helper module `build_graph_utils.py` (added to `sys.path` via `BASE_DIR`). These functions compute the node and edge features described in [Method in brief](#method-in-brief).
+The graph-building scripts import `build_node_features`, `build_edges` and `build_edges_fully_connected` from the helper module [`common/build_graph_utils.py`](./common/build_graph_utils.py) (added to `sys.path` via `BASE_DIR`). These functions compute the node and edge features described in [Method in brief](#method-in-brief).
 
 ### 4. Running
 

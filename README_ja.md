@@ -106,7 +106,7 @@ GPU: NVIDIA Tesla V100(16/32 GB)および GeForce RTX 4080 SUPER
 
 ### 3. パスと補助モジュール
 
-スクリプト中のデータのパス(`BASE_DIR`, `TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, グラフと出力先など)は、環境変数 `EGNN_PFP_DATA_DIR` で指定するデータ用ディレクトリからの相対パスです。指定しない場合は、リポジトリ直下の `data/` を使います。
+スクリプト中のデータのパス(`TMQMG_DATA_DIR`, `DESCRIPTOR_B3LYP_PATH`, `PFP_DESCRIPTOR_PATHS`, `BOND_ORDER_FILE`, グラフと出力先など)は、環境変数 `EGNN_PFP_DATA_DIR` で指定するデータ用ディレクトリからの相対パスです。指定しない場合は、リポジトリ直下の `data/` を使います。
 
 ```bash
 export EGNN_PFP_DATA_DIR=/path/to/your/data
@@ -114,7 +114,7 @@ export EGNN_PFP_DATA_DIR=/path/to/your/data
 
 その下の構成は研究室のクラスタでの配置(例: `QM9_G/graphs_G_qm9_B3LYP_pfp_official`、`tmQMg/...`)のままです。データをこの構成で置くか、各スクリプト冒頭のパスを書き換えてください。
 
-グラフ構築スクリプトは、補助モジュール `build_graph_utils.py`(`BASE_DIR` 経由で `sys.path` に追加)から `build_node_features`, `build_edges`, `build_edges_fully_connected` を読み込みます。これらは[手法の概要](#手法の概要)にあるノード・エッジ特徴を計算する関数です。
+グラフ構築スクリプトは、補助モジュール [`common/build_graph_utils.py`](./common/build_graph_utils.py)(`BASE_DIR` 経由で `sys.path` に追加)から `build_node_features`, `build_edges`, `build_edges_fully_connected` を読み込みます。これらは[手法の概要](#手法の概要)にあるノード・エッジ特徴を計算する関数です。
 
 ### 4. 実行
 

@@ -48,7 +48,7 @@ ZPVE_INDEX = 6
 # ==============================================================
 
 print("🔹 Loading QM9 dataset (PyG default unit: eV)...")
-dataset = QM9(root='data/QM9')
+dataset = QM9(root=os.path.join(DATA_DIR, "QM9"))
 print(f"✓ Loaded {len(dataset)} molecules.")
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)

@@ -25,7 +25,7 @@ from torch_geometric.datasets import QM9
 # ==============================================================
 
 OUTPUT_DIR = os.path.join(DATA_DIR, "QM9_Cv/qm9_xyz_Cv")
-DATA_DIR = "./data/QM9_raw"
+ATOMREF_DIR = os.path.join(DATA_DIR, "QM9_raw")  # atomref.txt の置き場所
 
 # atomref.txt のURL
 ATOMREF_URL = 'https://springernature.figshare.com/ndownloader/files/3195395'
@@ -80,19 +80,19 @@ def load_atomref_cv(datadir):
 # ==============================================================
 
 print("🔹 Loading QM9 dataset...")
-dataset = QM9(root='data/QM9')
+dataset = QM9(root=os.path.join(DATA_DIR, "QM9"))
 print(f"✓ Loaded {len(dataset)} molecules.")
 
 # ==============================================================
 # 4. atomref.txt をダウンロード
 # ==============================================================
 
-os.makedirs(DATA_DIR, exist_ok=True)
-ref_path = os.path.join(DATA_DIR, ATOMREF_FILENAME)
+os.makedirs(ATOMREF_DIR, exist_ok=True)
+ref_path = os.path.join(ATOMREF_DIR, ATOMREF_FILENAME)
 download_file(ATOMREF_URL, ref_path)
 
 # 原子参照値を読み込み
-ATOM_REF_CV = load_atomref_cv(DATA_DIR)
+ATOM_REF_CV = load_atomref_cv(ATOMREF_DIR)
 
 # ==============================================================
 # 5. 物性インデックス（Cv）を特定
